@@ -2,7 +2,8 @@
 # request per ecosystem; majors stay separate so each breaking change gets its
 # own review. Tauri's Rust crates and its npm packages must stay on matching
 # versions, so they are grouped on their own, majors included; merge the Cargo
-# and npm Tauri pull requests together.
+# and npm Tauri pull requests together. Dependabot can put one dependency in
+# several matching groups, so the general groups exclude Tauri explicitly.
 #
 # The cooldown holds a fresh release back for a week before Dependabot proposes
 # it, so a compromised or broken publish is usually yanked before it reaches
@@ -25,6 +26,7 @@ updates:
         patterns: ["tauri", "tauri-*"]
       cargo-minor:
         update-types: [minor, patch]
+        exclude-patterns: ["tauri", "tauri-*"]
 
   - package-ecosystem: npm
     directories: [/apps/desktop, /site]
@@ -41,6 +43,7 @@ updates:
         patterns: ["@tauri-apps/*"]
       npm-minor:
         update-types: [minor, patch]
+        exclude-patterns: ["@tauri-apps/*"]
 
   - package-ecosystem: github-actions
     directory: /

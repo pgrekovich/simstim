@@ -1,0 +1,57 @@
+# Weekly dependency updates. Minor and patch bumps arrive as one grouped pull
+# request per ecosystem; majors stay separate so each breaking change gets its
+# own review. Tauri's Rust crates and its npm packages must stay on matching
+# versions, so they are grouped on their own, majors included; merge the Cargo
+# and npm Tauri pull requests together.
+#
+# The cooldown holds a fresh release back for a week before Dependabot proposes
+# it, so a compromised or broken publish is usually yanked before it reaches
+# the repository. Security updates are not delayed by it.
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      cargo-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directories: [/apps/desktop, /site]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      npm-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

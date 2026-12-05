@@ -404,17 +404,11 @@ impl Session {
                     initial_save_tx,
                 )
             })();
-            // An error after a stop request is a final-save failure that
-            // `stop()` reports. An error before one means the worker died
-            // under a live capture (engine or VAD init), and the owner
-            // must release the recording slot or the app stays "recording"
-            // until a manual Stop.
-            if let Err(error) = &result {
-                if !worker_stop_flag.load(Ordering::SeqCst) {
-                    let message = format!("{error:#}");
-                    *worker_death.lock() = Some(message.clone());
-                    on_died(message);
-                }
+            if let Some(message) =
+                death_message(&result, worker_stop_flag.load(Ordering::SeqCst))
+            {
+                *worker_death.lock() = Some(message.clone());
+                on_died(message);
             }
             result
         });
@@ -454,6 +448,18 @@ impl Session {
             Ok(result) => result,
             Err(_) => Err(anyhow::anyhow!("session worker thread panicked")),
         }
+    }
+}
+
+/// Classifies how the worker ended. An error after a stop request is a
+/// final-save failure that `stop()` reports. An error before one means the
+/// worker died under a live capture (engine or VAD init), and the owner must
+/// release the recording slot or the app stays "recording" until a manual
+/// Stop.
+fn death_message(result: &anyhow::Result<PathBuf>, stop_requested: bool) -> Option<String> {
+    match result {
+        Err(error) if !stop_requested => Some(format!("{error:#}")),
+        _ => None,
     }
 }
 
@@ -1094,34 +1100,16 @@ mod tests {
         assert!(session.stop().is_err());
     }
 
-    /// The ordinary end of a recording is not a death: the stop flag is
-    /// set before the worker returns.
+    /// The ordinary end of a recording is not a death, and neither is a
+    /// final-save failure once a stop was requested. Classified directly:
+    /// driving a real worker into this state races its engine load.
     #[test]
-    fn a_stopped_worker_does_not_report_a_death() {
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("call.md");
-        let (chunk_tx, chunk_rx) = std::sync::mpsc::channel::<Chunk>();
-        let died = Arc::new(Mutex::new(false));
-        let seen = died.clone();
-        let session = Session::start_with_lease(
-            chunk_rx,
-            out,
-            None,
-            None,
-            None,
-            Arc::new(Mutex::new(PendingEdits::default())),
-            false,
-            AudioFormat::Aac,
-            |_| {},
-            |_, _| {},
-            |_| {},
-            move |_| *seen.lock() = true,
-        );
-        drop(chunk_tx);
-        // Whether the engine loads or not (no models on CI), a stop that
-        // was requested is never a death.
-        let _ = session.stop();
-        assert!(!*died.lock());
+    fn only_an_error_before_a_stop_request_is_a_death() {
+        let failed = || -> anyhow::Result<PathBuf> { Err(anyhow::anyhow!("engine init failed")) };
+        assert_eq!(death_message(&failed(), false).as_deref(), Some("engine init failed"));
+        assert_eq!(death_message(&failed(), true), None);
+        assert_eq!(death_message(&Ok(PathBuf::from("call.md")), false), None);
+        assert_eq!(death_message(&Ok(PathBuf::from("call.md")), true), None);
     }
 
     // Partial-audio continuation boundaries.

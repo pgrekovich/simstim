@@ -41,23 +41,25 @@ interface SearchRow {
   title: string;
   date: string;
   durationSecs: number | null;
-  speaker?: "Me" | "Them";
+  speaker?: string;
   timestamp?: string;
   text?: string;
 }
 
-const TRANSCRIPT_LINE = /^\[(\d{2}:\d{2}:\d{2})]\s+(Me|Them):\s*(.*)$/;
+const TRANSCRIPT_LINE = /^\[(\d{2}:\d{2}:\d{2})]\s+([^:\[\]\r\n]{1,48}):\s*(.*)$/;
 
 export function parseTranscriptSnippet(text: string): {
   timestamp?: string;
-  speaker?: "Me" | "Them";
+  speaker?: string;
   text: string;
 } {
   const match = TRANSCRIPT_LINE.exec(text);
   if (!match) return { text };
+  const speaker = match[2].trim();
+  if (!speaker) return { text };
   return {
     timestamp: match[1],
-    speaker: match[2] as "Me" | "Them",
+    speaker,
     text: match[3],
   };
 }
@@ -364,7 +366,7 @@ export function GlobalSearch({
                   "inline-flex h-[17px] shrink-0 items-center rounded-[4px] border px-1.5 text-[10px] font-semibold uppercase tracking-[0.04em]",
                   active
                     ? "border-background/65 text-background"
-                    : row.speaker === "Them"
+                    : row.speaker && row.speaker !== "Me"
                       ? "border-[var(--voice-remote)] text-[var(--voice-remote-foreground)]"
                       : "border-foreground bg-foreground text-background",
                 )}

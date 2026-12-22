@@ -381,6 +381,9 @@ export async function invoke(command: string, args?: Record<string, unknown>): P
     case "open_loops_save":
       loopsLines = [...loopsLines.slice(0, 4), ...String(args?.body).split("\n")];
       return loopsOut();
+    case "plugins_list": return [];
+    case "plugins_browse_catalog": return [];
+    case "plugins_dir_path": return "~/.config/simstim/plugins";
     default: throw new Error("This is a fictional preview. Use the native app for this action.");
   }
 }
@@ -395,4 +398,5 @@ export function convertFileSrc(path: string) { return path; }
 export async function ask() { return false; }
 export async function open() { return null; }
 export async function openPath() { throw new Error("Preview only"); }
+export async function openUrl() { throw new Error("Preview only"); }
 export async function revealItemInDir() { throw new Error("Preview only"); }

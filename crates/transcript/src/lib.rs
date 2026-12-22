@@ -10,6 +10,58 @@ use std::path::{Path, PathBuf};
 /// without duplicating the literal.
 pub const ASR_MODEL_ID: &str = "parakeet-tdt-0.6b-v3";
 
+/// Frontmatter keys owned directly by `Transcript`'s typed fields. Any other
+/// top-level entry in frontmatter is preserved across
+/// parses and rewrites via `extra_frontmatter`.
+pub const RESERVED_FRONTMATTER_KEYS: &[&str] = &[
+    "date",
+    "title",
+    "asr",
+    "title_by",
+    "people",
+    "duration",
+    "audio_from",
+    "summary_model",
+    "summary_style",
+    "summary_prompt",
+];
+
+pub fn is_reserved_frontmatter_key(key: &str) -> bool {
+    RESERVED_FRONTMATTER_KEYS.contains(&key)
+}
+
+/// Validates and normalizes an extra frontmatter key and value so plugin or
+/// external metadata cannot corrupt frontmatter delimiters or collide with
+/// Simstim's core fields.
+pub fn sanitize_frontmatter_entry(key: &str, value: &str) -> Result<(String, String)> {
+    let key = key.trim();
+    if key.is_empty() || key.len() > 64 {
+        return Err(anyhow!("frontmatter key must be 1..=64 ASCII characters"));
+    }
+    let mut chars = key.chars();
+    let first = chars.next().unwrap();
+    if !(first.is_ascii_alphanumeric() || first == '_')
+        || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Err(anyhow!(
+            "invalid frontmatter key '{key}': use ASCII letters, digits, '_' or '-'"
+        ));
+    }
+    if is_reserved_frontmatter_key(key) {
+        return Err(anyhow!(
+            "frontmatter key '{key}' is reserved by Simstim"
+        ));
+    }
+    let normalized = value
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_string();
+    if normalized.len() > 4096 {
+        return Err(anyhow!("frontmatter value for '{key}' exceeds 4096 bytes"));
+    }
+    Ok((key.to_string(), normalized))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaker {
     Me,
@@ -86,6 +138,10 @@ pub struct Transcript {
     /// text in the user's file, so search, chat and any outside tool (grep,
     /// Obsidian) see it for free.
     people: Vec<String>,
+    /// Unknown frontmatter entries preserved across rewrites in their original
+    /// order (used by plugins and external tools). A nested YAML value, such as
+    /// Obsidian's `tags:` list, is kept verbatim with its leading newline.
+    extra_frontmatter: Vec<(String, String)>,
 }
 
 impl Transcript {
@@ -107,6 +163,7 @@ impl Transcript {
             summary_prompt: None,
             title_by: None,
             people: Vec::new(),
+            extra_frontmatter: Vec::new(),
         }
     }
 
@@ -147,6 +204,67 @@ impl Transcript {
 
     pub fn set_notes(&mut self, notes: String) {
         self.notes = notes;
+    }
+
+    /// Replaces the preserved non-core frontmatter entries, dropping any
+    /// reserved or newline-corrupted key while preserving order.
+    pub fn set_extra_frontmatter(&mut self, entries: Vec<(String, String)>) {
+        let mut out: Vec<(String, String)> = Vec::with_capacity(entries.len());
+        for (raw_k, raw_v) in entries {
+            let k = raw_k.trim();
+            if k.is_empty()
+                || is_reserved_frontmatter_key(k)
+                || k.contains(['\r', '\n', ':'])
+            {
+                continue;
+            }
+            let v = if is_yaml_continuation(&raw_v) {
+                raw_v.trim_end().to_string()
+            } else {
+                raw_v.replace(['\r', '\n'], " ").trim().to_string()
+            };
+            if let Some(existing) = out.iter_mut().find(|(ek, _)| ek == k) {
+                existing.1 = v;
+            } else {
+                out.push((k.to_string(), v));
+            }
+        }
+        self.extra_frontmatter = out;
+    }
+
+    /// Sets or removes (`None` or blank value) a single custom frontmatter
+    /// entry, validating key syntax and reserved names.
+    pub fn patch_extra_frontmatter(&mut self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            // Writing back an unchanged value must not flatten a YAML list.
+            Some(v) if self.extra_frontmatter.iter().any(|(ek, ev)| ek == key && ev == v) => {}
+            Some(v) if !v.trim().is_empty() => {
+                let (clean_key, clean_val) = sanitize_frontmatter_entry(key, v)?;
+                if let Some(existing) = self
+                    .extra_frontmatter
+                    .iter_mut()
+                    .find(|(ek, _)| *ek == clean_key)
+                {
+                    existing.1 = clean_val;
+                } else {
+                    self.extra_frontmatter.push((clean_key, clean_val));
+                }
+            }
+            _ => {
+                let clean_key = key.trim();
+                if is_reserved_frontmatter_key(clean_key) {
+                    return Err(anyhow!(
+                        "frontmatter key '{clean_key}' is reserved by Simstim"
+                    ));
+                }
+                self.extra_frontmatter.retain(|(ek, _)| ek != clean_key);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn extra_frontmatter(&self) -> &[(String, String)] {
+        &self.extra_frontmatter
     }
 
     /// Sets the `people:` frontmatter list (see the field's doc comment).
@@ -330,6 +448,10 @@ impl Transcript {
         {
             out.push_str(&format!("summary_prompt: {prompt}\n"));
         }
+        for (k, v) in &self.extra_frontmatter {
+            let space = if v.is_empty() || v.starts_with('\n') { "" } else { " " };
+            out.push_str(&format!("{k}:{space}{v}\n"));
+        }
         out.push_str("---\n\n## Notes\n\n");
         let notes = self.notes.trim();
         if !notes.is_empty() {
@@ -443,7 +565,7 @@ pub fn last_offset_secs(raw: &str) -> f64 {
 /// transcript) would move everything above it into the user's Notes at the
 /// next parse, for good. Machine-written text therefore renders those lines
 /// one level deeper.
-fn demote_section_headings(text: &str) -> String {
+pub fn demote_section_headings(text: &str) -> String {
     text.split('\n')
         .map(|line| match line.trim_end() {
             "## Notes" | "## Summary" | "## Transcript" => format!("#{line}"),
@@ -548,6 +670,8 @@ pub struct SessionData {
     /// The `people:` frontmatter list (comma-separated on disk), empty when
     /// the file has none. See [`Transcript::set_people`].
     pub people: Vec<String>,
+    /// Preserved non-core frontmatter entries in file order.
+    pub extra_frontmatter: Vec<(String, String)>,
 }
 
 /// Frontmatter-only view of a session file, for the sidebar's session list.
@@ -580,6 +704,7 @@ pub fn parse_session(path: &Path) -> Result<SessionData> {
         .with_context(|| format!("reading {}", path.display()))?;
     let (frontmatter, body) = split_frontmatter(&content)?;
     let fields = parse_kv_block(frontmatter);
+    let extra_frontmatter = parse_extra_frontmatter(frontmatter);
 
     let date = fields
         .get("date")
@@ -656,6 +781,7 @@ pub fn parse_session(path: &Path) -> Result<SessionData> {
         summary_style,
         summary_prompt,
         people,
+        extra_frontmatter,
     })
 }
 
@@ -746,6 +872,56 @@ fn parse_kv_block(block: &str) -> HashMap<String, String> {
         .lines()
         .filter_map(|line| line.split_once(": ").map(|(k, v)| (k.to_string(), v.to_string())))
         .collect()
+}
+
+fn parse_extra_frontmatter(block: &str) -> Vec<(String, String)> {
+    let mut entries: Vec<(String, String)> = Vec::new();
+    // The entry that indented or `- item` lines below it belong to.
+    let mut open_entry: Option<usize> = None;
+    for line in block.lines() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        if line.starts_with([' ', '\t', '-']) {
+            if let Some(index) = open_entry {
+                let value = &mut entries[index].1;
+                value.push('\n');
+                value.push_str(line.trim_end());
+            }
+            continue;
+        }
+        open_entry = None;
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
+        let k = k.trim();
+        if k.is_empty() || !(v.is_empty() || v.starts_with(' ')) || is_reserved_frontmatter_key(k) {
+            continue;
+        }
+        let v = v.trim().to_string();
+        open_entry = Some(match entries.iter().position(|(ek, _)| ek == k) {
+            Some(index) => {
+                entries[index].1 = v;
+                index
+            }
+            None => {
+                entries.push((k.to_string(), v));
+                entries.len() - 1
+            }
+        });
+    }
+    entries
+}
+
+/// Whether every line after the first is indented or a `- item`, so writing
+/// the value verbatim can neither start a new key nor close the frontmatter.
+fn is_yaml_continuation(value: &str) -> bool {
+    !value.contains('\r')
+        && value.contains('\n')
+        && value
+            .split('\n')
+            .skip(1)
+            .all(|line| line.starts_with([' ', '\t', '-']) && !line.starts_with("---"))
 }
 
 /// Byte offsets of every line in `text` that equals `needle` exactly:
@@ -1522,6 +1698,107 @@ mod tests {
         fn no_parseable_timestamp_at_all_with_a_positive_cutoff_refuses() {
             let raw = "just some hand-written prose\nwith no timestamps in it at all";
             assert_eq!(split_transcript_at(raw, 10.0), None);
+        }
+    }
+
+    mod extra_frontmatter_tests {
+        use super::*;
+
+        #[test]
+        fn round_trips_unknown_frontmatter_keys_in_order() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("call.md");
+            std::fs::write(
+                &path,
+                "---\ndate: 2026-09-09T10:00:00+02:00\ntitle: Sync\nasr: parakeet-tdt-0.6b-v3\nlinear_issue: ENG-42\ncrm_stage: Discovery\n---\n\n## Notes\n\nhi\n\n## Transcript\n\n[00:00:01] Me: hello\n",
+            )
+            .unwrap();
+
+            let parsed = parse_session(&path).unwrap();
+            assert_eq!(
+                parsed.extra_frontmatter,
+                vec![
+                    ("linear_issue".to_string(), "ENG-42".to_string()),
+                    ("crm_stage".to_string(), "Discovery".to_string()),
+                ]
+            );
+
+            let mut t = Transcript::new(t0());
+            t.set_raw_date(parsed.date);
+            t.set_title(parsed.title);
+            t.set_notes(parsed.notes);
+            t.set_extra_frontmatter(parsed.extra_frontmatter.clone());
+            t.set_raw_transcript(parsed.transcript);
+            t.save(&path).unwrap();
+
+            let reparsed = parse_session(&path).unwrap();
+            assert_eq!(reparsed.extra_frontmatter, parsed.extra_frontmatter);
+        }
+
+        #[test]
+        fn yaml_lists_and_blank_properties_survive_a_rewrite() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("call.md");
+            std::fs::write(
+                &path,
+                "---\ndate: 2026-09-09T10:00:00+02:00\ntitle: Sync\nasr: x\ntags:\n  - sales\n  - url: https://a.b\naliases:\n- One\nstatus:\nurl: https://x.y\n---\n\n## Notes\n\n\n## Transcript\n\n[00:00:01] Me: hello\n",
+            )
+            .unwrap();
+
+            let parsed = parse_session(&path).unwrap();
+            let mut t = Transcript::new(t0());
+            t.set_extra_frontmatter(parsed.extra_frontmatter.clone());
+            // A plugin echoing back a value it read leaves the list intact.
+            t.patch_extra_frontmatter("tags", Some("\n  - sales\n  - url: https://a.b"))
+                .unwrap();
+            t.save(&path).unwrap();
+
+            let raw = std::fs::read_to_string(&path).unwrap();
+            assert!(
+                raw.contains("tags:\n  - sales\n  - url: https://a.b\naliases:\n- One\nstatus:\nurl: https://x.y\n---\n"),
+                "{raw}"
+            );
+            assert_eq!(parse_session(&path).unwrap().extra_frontmatter, parsed.extra_frontmatter);
+        }
+
+        #[test]
+        fn a_multiline_value_cannot_inject_keys_or_close_the_frontmatter() {
+            let mut t = Transcript::new(t0());
+            t.set_extra_frontmatter(vec![
+                ("a".into(), "x\ntitle: stolen".into()),
+                ("b".into(), "\n---\n## Notes".into()),
+            ]);
+            assert_eq!(
+                t.extra_frontmatter(),
+                &[
+                    ("a".to_string(), "x title: stolen".to_string()),
+                    ("b".to_string(), "--- ## Notes".to_string()),
+                ]
+            );
+        }
+
+        #[test]
+        fn patch_updates_removes_and_rejects_reserved_or_injected_keys() {
+            let mut t = Transcript::new(t0());
+            assert!(t.patch_extra_frontmatter("date", Some("2026-01-01")).is_err());
+            assert!(t.patch_extra_frontmatter("bad key", Some("x")).is_err());
+            assert!(t.patch_extra_frontmatter("-bad", Some("x")).is_err());
+
+            t.patch_extra_frontmatter("plugin_tag", Some("sales\n---\n## Notes"))
+                .unwrap();
+            assert_eq!(
+                t.extra_frontmatter(),
+                &[("plugin_tag".to_string(), "sales --- ## Notes".to_string())]
+            );
+
+            t.patch_extra_frontmatter("plugin_tag", Some("updated")).unwrap();
+            assert_eq!(
+                t.extra_frontmatter(),
+                &[("plugin_tag".to_string(), "updated".to_string())]
+            );
+
+            t.patch_extra_frontmatter("plugin_tag", None).unwrap();
+            assert!(t.extra_frontmatter().is_empty());
         }
     }
 }

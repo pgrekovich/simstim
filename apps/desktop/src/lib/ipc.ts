@@ -90,6 +90,10 @@ export interface AppConfig {
    * `auto_enhance` is on. Defaults to `true`.
    */
   track_open_loops: boolean;
+  /** Ordered list of enabled plugin IDs (`config.toml`). */
+  enabled_plugins?: string[];
+  /** Plugins explicitly granted permission to read saved call audio. */
+  plugin_audio_grants?: string[];
 }
 
 /**
@@ -217,6 +221,8 @@ export interface SessionData {
    * calendar event the enhance lookup matched. `[]` without one.
    */
   people: string[];
+  /** Non-core frontmatter entries preserved on the note (`key: value`). */
+  frontmatter?: Record<string, string>;
 }
 
 /** Mirrors `enhance::EnhanceProviderInfo`: one row of the Settings AI section. */
@@ -972,3 +978,5 @@ export function listApiModels(provider: string, apiKey?: string): Promise<ApiMod
 }
 
 export interface ApiModel { value: string; label: string; }
+
+export * from "@/lib/pluginsIpc";

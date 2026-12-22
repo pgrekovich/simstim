@@ -311,6 +311,32 @@ mod queue {
 mod state_queries {
     use super::*;
 
+    /// Plugins fix the transcript in `on_transcript_ready`, which runs inside
+    /// the job: its own path is writable there, still-queued ones are not.
+    #[test]
+    fn a_finished_pass_lets_its_plugin_hooks_edit_the_transcript() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("a.md");
+        std::fs::write(&note, "").unwrap();
+        let resolved = std::fs::canonicalize(&note).unwrap();
+        let state = RetranscribeState::default();
+        assert!(!state.will_rewrite(&resolved));
+
+        {
+            let mut inner = state.0.lock();
+            inner.queue.enqueue(&note.display().to_string());
+            inner.queue.enqueue("/tmp/queued.md");
+        }
+        assert!(state.will_rewrite(&resolved));
+
+        state.set_in_plugin_hooks(true);
+        assert!(!state.will_rewrite(&resolved));
+        assert!(state.will_rewrite(Path::new("/tmp/queued.md")));
+
+        state.set_in_plugin_hooks(false);
+        assert!(state.will_rewrite(&resolved));
+    }
+
     #[test]
     fn is_running_and_has_queued_jobs_are_independent() {
         let state = RetranscribeState::default();

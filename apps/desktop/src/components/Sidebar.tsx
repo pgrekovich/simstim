@@ -10,6 +10,12 @@ import {
 } from "@/components/ui/context-menu";
 import { cn, formatDuration } from "@/lib/utils";
 import type { SessionMeta } from "@/lib/ipc";
+import { PluginIcon } from "@/plugins/pluginIcons";
+import {
+  usePluginHost,
+  type ResolvedPluginAction,
+  type ResolvedPluginView,
+} from "@/plugins/PluginHost";
 
 interface SidebarProps {
   /** Pane width in px, owned (and persisted) by App's resize handling. */
@@ -55,6 +61,10 @@ interface SidebarProps {
   onOpenFile?: (path: string) => void;
   /** Row context menu's "Show in Finder". */
   onRevealInFinder?: (path: string) => void;
+  /** Active `sidebar.view` plugin key (`"<pluginId>:<viewId>"`), if one owns the main pane. */
+  activePluginViewKey?: string | null;
+  /** Opens a `sidebar.view` plugin surface in the main pane. */
+  onOpenPluginView?: (key: string) => void;
 }
 
 interface SessionGroup {
@@ -125,6 +135,8 @@ const SessionRow = memo(function SessionRow({
   onDelete,
   onOpenFile,
   onRevealInFinder,
+  pluginActions,
+  onRunPluginAction,
 }: {
   session: SessionMeta;
   selected: boolean;
@@ -134,6 +146,8 @@ const SessionRow = memo(function SessionRow({
   onDelete: (path: string) => void;
   onOpenFile?: (path: string) => void;
   onRevealInFinder?: (path: string) => void;
+  pluginActions?: ResolvedPluginAction[];
+  onRunPluginAction?: (pluginId: string, actionId: string, path: string) => void;
 }) {
   // Recording wins over a (theoretically simultaneous) busy word: red
   // tally is the loudest state this list has.
@@ -217,6 +231,21 @@ const SessionRow = memo(function SessionRow({
           <Folder />
           Show in Finder
         </ContextMenuItem>
+        {pluginActions && pluginActions.length > 0 && (
+          <>
+            <ContextMenuSeparator />
+            {pluginActions.map((item) => (
+              <ContextMenuItem
+                key={item.key}
+                disabled={recording && !item.action.allow_while_recording}
+                onSelect={() => onRunPluginAction?.(item.pluginId, item.action.id, session.path)}
+              >
+                <PluginIcon name="puzzle" />
+                {item.action.title}
+              </ContextMenuItem>
+            ))}
+          </>
+        )}
         <ContextMenuSeparator />
         {/* Same gate as the hover trash button: the recording
             session and one with machine work in flight can't
@@ -248,8 +277,17 @@ export const Sidebar = memo(function Sidebar({
   onDelete,
   onOpenFile,
   onRevealInFinder,
+  activePluginViewKey = null,
+  onOpenPluginView,
 }: SidebarProps) {
   const groups = useMemo(() => groupSessions(sessions), [sessions]);
+  const {
+    sidebarViews: hostSidebarViews,
+    badges: pluginBadges,
+    sessionActions: pluginActions,
+    runSessionAction,
+  } = usePluginHost();
+  const pluginViews: ResolvedPluginView[] = onOpenPluginView ? hostSidebarViews : [];
 
   return (
     <aside
@@ -298,7 +336,7 @@ export const Sidebar = memo(function Sidebar({
  * selection state.
  *
  */}
-      {(onOpenAsk || onOpenLoops) && (
+      {(onOpenAsk || onOpenLoops || pluginViews.length > 0) && (
         <div className="flex shrink-0 flex-col px-3 pt-1">
           {onOpenAsk && (
             <button
@@ -336,6 +374,28 @@ export const Sidebar = memo(function Sidebar({
               )}
             </button>
           )}
+          {pluginViews.map((item) => {
+            const active = activePluginViewKey === item.key;
+            const badge = pluginBadges[item.key];
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => onOpenPluginView?.(item.key)}
+                data-selected={active ? "true" : undefined}
+                aria-current={active ? "page" : undefined}
+                className={cn(PINNED_ROW, active ? PINNED_ROW_SELECTED : PINNED_ROW_IDLE)}
+              >
+                <PluginIcon name={item.view.icon} className="size-[15px] shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 truncate">{item.view.title}</span>
+                {badge !== null && badge !== undefined && badge !== "" && (
+                  <span className="shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground">
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -361,6 +421,8 @@ export const Sidebar = memo(function Sidebar({
                   onDelete={onDelete}
                   onOpenFile={onOpenFile}
                   onRevealInFinder={onRevealInFinder}
+                  pluginActions={pluginActions}
+                  onRunPluginAction={(pid, aid, p) => void runSessionAction(pid, aid, p)}
                 />
               ))}
             </div>

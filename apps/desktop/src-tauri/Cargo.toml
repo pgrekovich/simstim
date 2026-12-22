@@ -40,7 +40,7 @@ reqwest = { version = "0.13", default-features = false, features = ["stream", "r
 # per queued job so a `retranscribe_session` call that gets queued behind
 # another one can still await its OWN job's result once its turn comes,
 # instead of resolving before the job actually ran.
-tokio = { version = "1", default-features = false, features = ["fs", "io-util", "sync"] }
+tokio = { version = "1", default-features = false, features = ["fs", "io-util", "sync", "time"] }
 # Session deletion moves files to the macOS Trash instead of unlinking them:
 # a mis-click must stay recoverable (the user's words are sacred).
 trash = "5"

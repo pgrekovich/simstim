@@ -621,6 +621,7 @@ mod recipe {
             summary_style: style.map(str::to_string),
             summary_prompt: prompt.map(str::to_string),
             people: Vec::new(),
+            extra_frontmatter: Vec::new(),
         }
     }
 

@@ -1,0 +1,45 @@
+schema_version = 1
+id = "webhook-export"
+name = "Webhook Export"
+version = "0.1.0"
+description = "Send a call's notes, summary and transcript as JSON to any HTTPS or localhost webhook manually or after summaries finish."
+author = "Simstim Contributors"
+homepage = "https://github.com/pgrekovich/simstim/tree/main/plugins/webhook-export"
+min_simstim_version = "0.1.0"
+entry = "index.html"
+
+permissions = [
+  "calls:read",
+  "calls:write",
+  "secrets",
+  "network",
+]
+
+hooks = [
+  "on_summary_ready",
+]
+
+[[actions]]
+id = "send-webhook"
+slot = "session.action"
+title = "Send call to webhook"
+allow_while_recording = false
+
+[[settings]]
+key = "webhook_url"
+type = "string"
+label = "Webhook URL"
+description = "Destination endpoint receiving POST JSON payloads (e.g. n8n, Make, Zapier, Slack workflow or localhost)."
+default = ""
+
+[[settings]]
+key = "bearer_token"
+type = "secret"
+label = "Bearer token (optional)"
+description = "Stored in macOS Keychain under simstim.plugin.webhook-export."
+
+[[settings]]
+key = "auto_send_after_summary"
+type = "boolean"
+label = "Send automatically after each summary finishes"
+default = false

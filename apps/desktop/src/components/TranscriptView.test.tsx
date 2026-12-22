@@ -203,3 +203,25 @@ describe("TranscriptView: selecting text never seeks", () => {
     expect(onSeek).toHaveBeenCalledWith(4);
   });
 });
+
+describe("TranscriptView: custom speaker names from plugins or hand edits", () => {
+  it("groups consecutive turns by custom speaker name and keeps timestamp seeking", () => {
+    const onSeek = vi.fn();
+    render(
+      <TranscriptView
+        lines={[
+          "[00:01:05] Alex: First point.",
+          "[00:01:12] Alex: Second point.",
+          "[00:01:20] Sam (Design): Sounds good.",
+        ]}
+        onSeek={onSeek}
+      />,
+    );
+
+    expect(screen.getAllByText("Alex")).toHaveLength(1);
+    expect(screen.getByText("Sam (Design)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Second point/i }));
+    expect(onSeek).toHaveBeenCalledWith(72);
+  });
+});

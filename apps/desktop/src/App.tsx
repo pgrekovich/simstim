@@ -88,6 +88,11 @@ import {
 import { initTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { STANDARD_STYLE, STANDARD_STYLE_NAME, usePrompts } from "@/lib/prompts";
+import type { SessionUpdatedPayload } from "@/lib/pluginsIpc";
+import { PluginDrawer } from "@/plugins/PluginDrawer";
+import { PluginFrame } from "@/plugins/PluginFrame";
+import { PluginIcon } from "@/plugins/pluginIcons";
+import { PluginHostProvider, usePluginHost } from "@/plugins/PluginHost";
 
 /**
  * The engine (VAD + ASR) loads in a worker thread after `start_recording`
@@ -206,6 +211,148 @@ const ACTIVE_SESSION_PLACEHOLDER: Pick<SessionData, "title" | "notes"> = {
   notes: "",
 };
 
+function PluginToolbarButtons({
+  activeDrawerKey,
+  onToggleDrawer,
+}: {
+  activeDrawerKey: string | null;
+  onToggleDrawer: (key: string) => void;
+}) {
+  const { drawerViews } = usePluginHost();
+  return (
+    <>
+      {drawerViews.slice(0, 2).map((item) => {
+        const active = activeDrawerKey === item.key;
+        return (
+          <Button
+            key={item.key}
+            variant="ghost"
+            size="icon"
+            aria-label={item.view.title}
+            aria-pressed={active}
+            title={item.view.title}
+            className={cn(TOOLBAR_ICON_BUTTON, active && TOOLBAR_ICON_BUTTON_ACTIVE)}
+            onClick={() => onToggleDrawer(item.key)}
+          >
+            <PluginIcon name={item.view.icon} className="size-4" />
+          </Button>
+        );
+      })}
+    </>
+  );
+}
+
+function PluginMenuSection({
+  selectedPath,
+  viewingActiveSession,
+  onOpenDrawer,
+}: {
+  selectedPath: string;
+  viewingActiveSession: boolean;
+  onOpenDrawer: (key: string) => void;
+}) {
+  const { sessionActions, drawerViews, runSessionAction } = usePluginHost();
+  const extraDrawers = drawerViews.slice(2);
+  if (sessionActions.length === 0 && extraDrawers.length === 0) return null;
+
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {extraDrawers.map((item) => (
+        <DropdownMenuItem key={`drawer:${item.key}`} onSelect={() => onOpenDrawer(item.key)}>
+          <PluginIcon name={item.view.icon} />
+          {item.view.title}
+        </DropdownMenuItem>
+      ))}
+      {sessionActions.length <= 3 ? (
+        sessionActions.map((item) => (
+          <DropdownMenuItem
+            key={item.key}
+            disabled={viewingActiveSession && !item.action.allow_while_recording}
+            onSelect={() => void runSessionAction(item.pluginId, item.action.id, selectedPath)}
+          >
+            <PluginIcon name="puzzle" />
+            {item.action.title}
+          </DropdownMenuItem>
+        ))
+      ) : (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <PluginIcon name="puzzle" />
+            Plugins
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            {sessionActions.map((item) => (
+              <DropdownMenuItem
+                key={item.key}
+                disabled={viewingActiveSession && !item.action.allow_while_recording}
+                onSelect={() => void runSessionAction(item.pluginId, item.action.id, selectedPath)}
+              >
+                {item.action.title}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+    </>
+  );
+}
+
+function PluginSurfaceView({
+  viewKey,
+  onFallback,
+}: {
+  viewKey: string;
+  onFallback: () => void;
+}) {
+  const { sidebarViews } = usePluginHost();
+  const item = sidebarViews.find((v) => v.key === viewKey);
+  useEffect(() => {
+    if (!item) onFallback();
+  }, [item, onFallback]);
+  if (!item) return null;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PluginFrame
+        pluginId={item.pluginId}
+        entry={item.entry}
+        slot="sidebar.view"
+        viewId={item.view.id}
+        title={item.view.title}
+      />
+    </div>
+  );
+}
+
+function PluginRightDrawerSlot({
+  viewKey,
+  width,
+  onClose,
+}: {
+  viewKey: string;
+  width: number;
+  onClose: () => void;
+}) {
+  const { drawerViews } = usePluginHost();
+  const item = drawerViews.find((v) => v.key === viewKey);
+  useEffect(() => {
+    if (!item) onClose();
+  }, [item, onClose]);
+  if (!item) return null;
+  return <PluginDrawer width={width} item={item} onClose={onClose} />;
+}
+
+function PluginRunningActionText({ fallback }: { fallback: string }) {
+  const { runningActionLabel } = usePluginHost();
+  const text = runningActionLabel ? `running ${runningActionLabel.toLowerCase()}` : fallback;
+  if (!text) return null;
+  return (
+    <span className="min-w-0 max-w-[35%] shrink-0 truncate text-[11px] tabular-nums text-muted-foreground">
+      {text}
+    </span>
+  );
+}
+
 type Status =
   | { kind: "idle" }
   | { kind: "loading-model" }
@@ -232,11 +379,13 @@ function App() {
   const [summaryPromptOpen, setSummaryPromptOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   // A folder-wide surface that owns the main pane instead of a note: Ask your
-  // notes or Open loops. One at a time; the note selection stays put
-  // underneath and comes back on close.
-  const [surface, setSurface] = useState<"ask" | "loops" | null>(null);
+  // notes, Open loops, or a `sidebar.view` plugin. One at a time; the note
+  // selection stays put underneath and comes back on close.
+  const [surface, setSurface] = useState<"ask" | "loops" | `plugin:${string}` | null>(null);
   const askNotesOpen = surface === "ask";
   const loopsOpen = surface === "loops";
+  const activePluginSurfaceKey =
+    surface !== null && surface.startsWith("plugin:") ? surface.slice("plugin:".length) : null;
   const surfaceOpen = surface !== null;
   // The Open loops file as last read (the sidebar count and the pane), and
   // the update job the `open-loops-progress` events describe.
@@ -251,8 +400,21 @@ function App() {
   // A question handed to Ask your notes from the ⌘K palette's bottom row.
   const [askNotesRequest, setAskNotesRequest] = useState<ChatAskRequest | null>(null);
   const askNotesRequestIdRef = useRef(0);
-  // Ask this call: the right-hand drawer over the open note.
-  const [askCallOpen, setAskCallOpen] = useState(false);
+  // Right-hand drawer over the open note: "Ask this call" or a `session.drawer` plugin.
+  const [rightDrawer, setRightDrawer] = useState<"ask" | `plugin:${string}` | null>(null);
+  const askCallOpen = rightDrawer === "ask";
+  const activePluginDrawerKey =
+    rightDrawer !== null && rightDrawer.startsWith("plugin:")
+      ? rightDrawer.slice("plugin:".length)
+      : null;
+  const setAskCallOpen = useCallback((next: boolean | ((open: boolean) => boolean)) => {
+    setRightDrawer((prev) => {
+      const wasAsk = prev === "ask";
+      const wantOpen = typeof next === "function" ? next(wasAsk) : next;
+      if (wantOpen) return "ask";
+      return wasAsk ? null : prev;
+    });
+  }, []);
   // A question handed to the drawer from the ⌘K palette's "Ask this call" row.
   const [askCallRequest, setAskCallRequest] = useState<ChatAskRequest | null>(null);
   const askCallRequestIdRef = useRef(0);
@@ -417,7 +579,7 @@ function App() {
   // Reclamp after window resizing, restored widths and pane toggles. Shrink the
   // secondary drawer first, then the sidebar, preserving MAIN_PANE_MIN. Setters skip
   // unchanged values to avoid loops.
-  const drawerVisible = askCallOpen && selectedPath !== null && !surfaceOpen;
+  const drawerVisible = rightDrawer !== null && selectedPath !== null && !surfaceOpen;
   useEffect(() => {
     function reclamp() {
       const available = window.innerWidth - MAIN_PANE_MIN;
@@ -899,6 +1061,32 @@ function App() {
     };
   }, [selectedPath, activePath, refreshSessions]);
 
+  // Refreshes the sidebar and open note when an enabled plugin creates or edits
+  // a call session on disk (`plugins::plugin_calls_update` / `plugin_calls_create`).
+  useEffect(() => {
+    const unlisten = listen<SessionUpdatedPayload>("session-updated", (event) => {
+      const { path } = event.payload;
+      void refreshSessions();
+      if (path === selectedPathRef.current && path !== callLifecycleRef.current.activePath) {
+        void (async () => {
+          await activeSessionViewRef.current?.flushPendingEdits();
+          try {
+            const data = await readSession(path);
+            if (path === selectedPathRef.current && path !== callLifecycleRef.current.activePath) {
+              setSessionData(data);
+              setReloadTick((t) => t + 1);
+            }
+          } catch {
+            // Leave existing state if the file moved concurrently.
+          }
+        })();
+      }
+    });
+    return () => {
+      void unlisten.then((f) => f());
+    };
+  }, [refreshSessions]);
+
   function clearLoadingFallback() {
     if (loadingFallbackRef.current !== null) {
       window.clearTimeout(loadingFallbackRef.current);
@@ -1165,8 +1353,70 @@ function App() {
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const openAsk = useCallback(() => setSurface("ask"), []);
   const openLoops = useCallback(() => setSurface("loops"), []);
+  const openPluginView = useCallback((key: string) => setSurface(`plugin:${key}`), []);
   const openNoteFile = useCallback((path: string) => void openNote(path), []);
   const revealNoteInFinder = useCallback((path: string) => void revealItemInDir(path), []);
+
+  const handlePluginOpenCall = useCallback(
+    (
+      path: string,
+      opts?: { timestamp?: string; tab?: "notes" | "summary" | "transcript" },
+    ) => {
+      setSurface(null);
+      setSelectedPath(path);
+      if (opts?.timestamp) {
+        setTranscriptJumpRequest({
+          id: ++transcriptJumpRequestIdRef.current,
+          path,
+          timestamp: opts.timestamp,
+        });
+      } else if (opts?.tab) {
+        const tab = opts.tab;
+        window.requestAnimationFrame(() => {
+          activeSessionViewRef.current?.selectTab(tab);
+        });
+      }
+    },
+    [],
+  );
+
+  const handlePluginSeekAudio = useCallback((offsetSecs: number) => {
+    activeSessionViewRef.current?.seekAudio(offsetSecs);
+  }, []);
+
+  const [pluginNotice, setPluginNotice] = useState("");
+  useEffect(() => {
+    if (!pluginNotice) return;
+    const timer = window.setTimeout(() => setPluginNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [pluginNotice]);
+
+  const handlePluginNotify = useCallback((message: string, kind: "info" | "error" = "info") => {
+    if (kind === "error") {
+      setStatus((prev) => {
+        if (prev.kind === "recording") {
+          suppressedAutoErrorRef.current = message;
+          return prev;
+        }
+        return { kind: "error", message };
+      });
+    } else {
+      setPluginNotice(message);
+    }
+  }, []);
+
+  const liveSnapshot = useMemo(
+    () => ({
+      recording: activePath !== null,
+      path: activePath,
+      startedAtMs: recordingStartedAt,
+      lines,
+      interimMe,
+      interimThem,
+      hearing,
+    }),
+    [activePath, hearing, interimMe, interimThem, lines, recordingStartedAt],
+  );
 
   const handleDeleteSession = useCallback(async (path: string) => {
     const title = sessions.find((s) => s.path === path)?.title ?? "this note";
@@ -1347,6 +1597,13 @@ function App() {
   }
 
   return (
+    <PluginHostProvider
+      activeCallPath={surfaceOpen ? null : selectedPath}
+      liveState={liveSnapshot}
+      onOpenCall={handlePluginOpenCall}
+      onSeekAudio={handlePluginSeekAudio}
+      onNotify={handlePluginNotify}
+    >
     <div className="flex h-screen bg-background text-foreground">
       {!sidebarCollapsed && <Sidebar
         width={sidebarWidth}
@@ -1365,6 +1622,8 @@ function App() {
         onOpenLoops={openLoops}
         loopsActive={loopsOpen}
         loopsCount={loops?.exists ? loops.open_count : null}
+        activePluginViewKey={activePluginSurfaceKey}
+        onOpenPluginView={openPluginView}
         onDelete={handleDeleteSession}
         onOpenFile={openNoteFile}
         onRevealInFinder={revealNoteInFinder}
@@ -1378,7 +1637,7 @@ function App() {
               clampPaneWidth(
                 SIDEBAR_WIDTH,
                 dragBaseWidthRef.current + deltaX,
-                window.innerWidth - MAIN_PANE_MIN - (askCallOpen ? askCallWidth : 0),
+                window.innerWidth - MAIN_PANE_MIN - (drawerVisible ? askCallWidth : 0),
               ),
             )
           }
@@ -1446,11 +1705,7 @@ function App() {
             className="relative z-10 flex min-w-0 shrink-0 items-center"
           />
 
-          {showTopbar && statusText && (
-            <span className="min-w-0 max-w-[35%] shrink-0 truncate text-[11px] tabular-nums text-muted-foreground">
-              {statusText}
-            </span>
-          )}
+          {showTopbar && <PluginRunningActionText fallback={pluginNotice || statusText} />}
 
           {showTopbar && sessionActive && status.kind === "recording" && (
             <HearingIndicator status={hearing} />
@@ -1485,17 +1740,25 @@ function App() {
  *
  */}
           {showTopbar && selectedPath !== null && !surfaceOpen && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Ask this call"
-              aria-pressed={askCallOpen}
-              title="Ask this call (⌘J)"
-              className={cn(TOOLBAR_ICON_BUTTON, askCallOpen && TOOLBAR_ICON_BUTTON_ACTIVE)}
-              onClick={() => setAskCallOpen((open) => !open)}
-            >
-              <MessageCircleQuestion className="size-4" />
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Ask this call"
+                aria-pressed={askCallOpen}
+                title="Ask this call (⌘J)"
+                className={cn(TOOLBAR_ICON_BUTTON, askCallOpen && TOOLBAR_ICON_BUTTON_ACTIVE)}
+                onClick={() => setAskCallOpen((open) => !open)}
+              >
+                <MessageCircleQuestion className="size-4" />
+              </Button>
+              <PluginToolbarButtons
+                activeDrawerKey={activePluginDrawerKey}
+                onToggleDrawer={(key) =>
+                  setRightDrawer((prev) => (prev === `plugin:${key}` ? null : `plugin:${key}`))
+                }
+              />
+            </>
           )}
 
           {/* Global actions always live in overflow. Note-specific actions
@@ -1579,6 +1842,11 @@ function App() {
                     <Folder />
                     Show in Finder
                   </DropdownMenuItem>
+                  <PluginMenuSection
+                    selectedPath={selectedPath}
+                    viewingActiveSession={viewingActiveSession}
+                    onOpenDrawer={(key) => setRightDrawer(`plugin:${key}`)}
+                  />
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={viewingActiveSession || selectedPath in busyPaths}
@@ -1650,6 +1918,11 @@ function App() {
             onOpenFile={() => {
               if (appConfig) void openNote(`${appConfig.output_dir}/Open loops.md`);
             }}
+          />
+        ) : activePluginSurfaceKey !== null ? (
+          <PluginSurfaceView
+            viewKey={activePluginSurfaceKey}
+            onFallback={() => setSurface(null)}
           />
         ) : (
         <div className="flex min-h-0 flex-1 flex-col px-8 pb-7 pt-1">
@@ -1759,7 +2032,7 @@ function App() {
       {drawerVisible && selectedPath !== null && (
         <>
           <ResizeHandle
-            label="Resize Ask this call"
+            label={askCallOpen ? "Resize Ask this call" : "Resize side panel"}
             onDragStart={() => { dragBaseWidthRef.current = askCallWidth; }}
             // The drawer sits on the RIGHT: dragging its left edge leftward
             // (negative delta) makes it wider.
@@ -1774,15 +2047,23 @@ function App() {
             }
             onReset={() => setAskCallWidth(ASK_CALL_WIDTH.default)}
           />
-          <AskCallDrawer
-            width={askCallWidth}
-            path={selectedPath}
-            sessions={sessions}
-            recordingStartedAt={selectedPath === activePath ? recordingStartedAt : null}
-            askRequest={askCallRequest}
-            onClose={() => setAskCallOpen(false)}
-            onOpenCitation={(source) => handleOpenCitation(source, selectedPath)}
-          />
+          {askCallOpen ? (
+            <AskCallDrawer
+              width={askCallWidth}
+              path={selectedPath}
+              sessions={sessions}
+              recordingStartedAt={selectedPath === activePath ? recordingStartedAt : null}
+              askRequest={askCallRequest}
+              onClose={() => setAskCallOpen(false)}
+              onOpenCitation={(source) => handleOpenCitation(source, selectedPath)}
+            />
+          ) : activePluginDrawerKey !== null ? (
+            <PluginRightDrawerSlot
+              viewKey={activePluginDrawerKey}
+              width={askCallWidth}
+              onClose={() => setRightDrawer(null)}
+            />
+          ) : null}
         </>
       )}
 
@@ -1815,6 +2096,7 @@ function App() {
         onAskThisCall={selectedPath !== null && !surfaceOpen ? handleAskThisCall : undefined}
       />
     </div>
+    </PluginHostProvider>
   );
 }
 

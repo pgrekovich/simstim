@@ -887,6 +887,7 @@ fn ask_inner<R: tauri::Runtime>(
                         title_by: None,
                         audio_from_secs: None,
                         people: Vec::new(),
+                        extra_frontmatter: Vec::new(),
                     }
                 });
                 build_this_call_prompt(

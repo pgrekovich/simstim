@@ -174,6 +174,8 @@ struct QueuedJob {
 #[derive(Default)]
 struct RetranscribeStateInner {
     queue: RetranscribeQueue,
+    /// The running job finished writing and awaits `on_transcript_ready`.
+    in_plugin_hooks: bool,
     /// Data for every path currently in `queue.pending`, keyed by path.
     /// Always populated in lockstep with `queue.pending` -- an entry is
     /// inserted the same moment `enqueue` returns `Queued`, and removed the
@@ -212,6 +214,24 @@ impl RetranscribeState {
         let inner = self.0.lock();
         inner.queue.running.as_deref() == Some(path)
             || inner.queue.pending.iter().any(|p| p == path)
+    }
+
+    /// Whether a running or queued pass will still replace the transcript of
+    /// `path`. False while the running job awaits its `on_transcript_ready`
+    /// hooks: its write has landed, and plugins edit the transcript there.
+    /// Compares resolved paths, because plugins hold the canonical one.
+    pub fn will_rewrite(&self, path: &Path) -> bool {
+        let same = |queued: &str| {
+            let queued = Path::new(queued);
+            queued == path || std::fs::canonicalize(queued).is_ok_and(|q| q == path)
+        };
+        let inner = self.0.lock();
+        (!inner.in_plugin_hooks && inner.queue.running.as_deref().is_some_and(same))
+            || inner.queue.pending.iter().any(|p| same(p))
+    }
+
+    fn set_in_plugin_hooks(&self, active: bool) {
+        self.0.lock().in_plugin_hooks = active;
     }
 }
 
@@ -958,6 +978,18 @@ async fn run_job<R: tauri::Runtime>(
             return Err(message);
         }
     };
+
+    // Run plugin `on_transcript_ready` subscribers while `_file_job`
+    // (`ProcessingLease`) is still held and BEFORE `maybe_delete_audio`
+    // deletes the audio file, so speaker-diarization plugins with
+    // `"audio:read"` can still inspect the audio and enrich the transcript
+    // ahead of automatic summarization.
+    if result.is_ok() {
+        let queue = app.state::<RetranscribeState>();
+        queue.set_in_plugin_hooks(true);
+        crate::plugins::run_transcript_ready_hooks(&app, &path).await;
+        queue.set_in_plugin_hooks(false);
+    }
 
     // Report audio-deletion failures through error, not done: the UI does not render a
     // done message. State explicitly that the transcript was saved successfully.

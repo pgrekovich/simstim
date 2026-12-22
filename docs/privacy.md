@@ -7,8 +7,10 @@ This document describes simstim itself and its optional AI subprocesses.
 
 Capture starts only after you choose Record or accept a call-detection
 banner. Detecting microphone activity does not authorize recording.
-Microphone and system audio are processed locally. simstim never uploads
-audio to a transcription service.
+Microphone and system audio are processed locally. simstim itself never uploads
+audio to a transcription service. An optional plugin can read saved call audio
+files only if it declares `"audio:read"` and you explicitly grant it audio
+access in Settings > Plugins.
 
 By default, audio is retained beside the Markdown note. During capture it is
 written incrementally as WAV, then encoded to AAC after Stop. FLAC is an
@@ -119,6 +121,24 @@ Finder** in Settings shows it for a bug report you choose to file.
 - Opening external links uses your normal browser.
 - Helper binaries download only after an explicit Update providers or
   Settings action.
+- Opening **Settings > Plugins > Browse** reads `plugins/index.json` from
+  GitHub; installing a community plugin downloads its files from GitHub and
+  verifies their SHA-256 hashes. No plugin catalog requests run on launch.
+- User-enabled plugins that declare `"network"` or `"network:<host>"` can make
+  requests to those destinations through Simstim's HTTP bridge.
+
+## Plugins
+
+No plugins are installed or enabled by default. Installed plugins run inside
+sandboxed iframes without access to live microphone or system-audio capture and
+cannot start or stop recording. Each plugin's capabilities are listed in
+**Settings > Plugins**. Secret plugin settings live in macOS Keychain under
+`simstim.plugin.<id>`. Saved call audio is hidden from plugins unless a plugin
+declares `"audio:read"` and you explicitly confirm audio access (revocable at
+any time in Settings). Without a `"network"` permission, a plugin's requests,
+remote images and page navigation are blocked. WebKit offers no switch for
+WebRTC inside the sandbox, so a deliberately malicious plugin could still open
+such a connection: install only plugins whose source you trust. See [plugins](plugins.md).
 
 Your assistant, connectors, sync provider and operating system have their
 own data policies. simstim does not access helper or connector credentials

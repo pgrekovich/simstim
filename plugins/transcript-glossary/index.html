@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Transcript Glossary</title>
+    <link rel="stylesheet" href="simstim-plugin://sdk/theme.css" />
+    <style>
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 16px 24px 28px;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .rule-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto auto;
+        gap: 8px;
+        align-items: center;
+      }
+      .rule-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .rule-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--card);
+        font-size: 12.5px;
+      }
+      .arrow {
+        color: var(--muted-foreground);
+        padding: 0 6px;
+      }
+      .remove-btn {
+        background: transparent;
+        border: 0;
+        color: var(--muted-foreground);
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .remove-btn:hover {
+        color: var(--destructive);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="wrap" hidden>
+      <div class="bar">
+        <div>
+          <strong id="match-summary">0 matches in this call</strong>
+          <div id="status-line" class="sp-muted" style="font-size: 11.5px;"></div>
+        </div>
+        <button id="apply-btn" type="button" class="sp-btn sp-btn-primary" disabled>
+          Apply to transcript
+        </button>
+      </div>
+
+      <form id="add-form" class="rule-form">
+        <input id="from-input" class="sp-input" placeholder="Find (e.g. sim stim or Them:)" required />
+        <input id="to-input" class="sp-input" placeholder="Replace with (e.g. Simstim or Alex:)" required />
+        <label style="display:flex;align-items:center;gap:5px;font-size:12px;" class="sp-muted">
+          <input id="case-input" type="checkbox" />
+          Match case
+        </label>
+        <button type="submit" class="sp-btn">Add rule</button>
+      </form>
+
+      <div id="rules-container" class="rule-list"></div>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

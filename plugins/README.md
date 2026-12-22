@@ -15,6 +15,7 @@ Point Claude Code, Codex or your editor at:
 - [docs/plugins.md](../docs/plugins.md) - full manifest, UI slot, permission and hook specification
 - [plugins/simstim-plugin.d.ts](simstim-plugin.d.ts) - TypeScript definitions for `simstim-plugin://sdk/v1.js`
 - [plugins/transcript-glossary/](transcript-glossary/) - reference call-tab and transcript post-processing plugin
+- [plugins/talk-stats/](talk-stats/) - reference read-only call tab with its own layout and transcript links
 - [plugins/webhook-export/](webhook-export/) - reference menu-action, Keychain secret and HTTP webhook plugin
 
 Minimal layout:

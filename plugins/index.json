@@ -62,6 +62,60 @@
       ]
     },
     {
+      "id": "talk-stats",
+      "name": "Talk Stats",
+      "version": "0.1.0",
+      "description": "See who talked how much, the longest monologues and every question asked, and jump from any of them to the transcript.",
+      "author": "Simstim Contributors",
+      "homepage": "https://github.com/pgrekovich/simstim/tree/main/plugins/talk-stats",
+      "min_simstim_version": "0.1.0",
+      "permissions": [
+        "calls:read"
+      ],
+      "hooks": [],
+      "views": [
+        {
+          "id": "stats-tab",
+          "slot": "session.tab",
+          "title": "Stats",
+          "icon": "chart-bar"
+        }
+      ],
+      "actions": [],
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "522b689bade49aef8fce15f7e943be6cf5a614e80ae623df2337f40beb8bdcc2",
+          "bytes": 900
+        },
+        {
+          "path": "index.html",
+          "sha256": "8f17f0c96db742883bf35a2cd4c232a5eb496f86089286123c3432cb8d4946b2",
+          "bytes": 429
+        },
+        {
+          "path": "main.js",
+          "sha256": "1ad15a9db0c27c13ead01f147202ccd66fa413e0b165f7e74d5577bc0b8db414",
+          "bytes": 5873
+        },
+        {
+          "path": "plugin.toml",
+          "sha256": "55a23b8f066083720710e38adee9f26c62ecc8cd83932ccd4806411b873c4b17",
+          "bytes": 492
+        },
+        {
+          "path": "stats.js",
+          "sha256": "37773b073140ea48f636a4e2a6cfe56d642b77dcfea15604e9a6cec78248dfe8",
+          "bytes": 5486
+        },
+        {
+          "path": "style.css",
+          "sha256": "36a8631035d634b8073dadaa40ea1ae67f38dc179794f18189b9bb5308b4a971",
+          "bytes": 3046
+        }
+      ]
+    },
+    {
       "id": "transcript-glossary",
       "name": "Transcript Glossary",
       "version": "0.1.0",

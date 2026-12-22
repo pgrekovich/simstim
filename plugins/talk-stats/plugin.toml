@@ -1,0 +1,19 @@
+schema_version = 1
+id = "talk-stats"
+name = "Talk Stats"
+version = "0.1.0"
+description = "See who talked how much, the longest monologues and every question asked, and jump from any of them to the transcript."
+author = "Simstim Contributors"
+homepage = "https://github.com/pgrekovich/simstim/tree/main/plugins/talk-stats"
+min_simstim_version = "0.1.0"
+entry = "index.html"
+
+permissions = [
+  "calls:read",
+]
+
+[[views]]
+id = "stats-tab"
+slot = "session.tab"
+title = "Stats"
+icon = "chart-bar"

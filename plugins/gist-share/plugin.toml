@@ -1,0 +1,40 @@
+schema_version = 1
+id = "gist-share"
+name = "Share as Gist"
+version = "0.1.0"
+description = "Share a call's summary or transcript as a secret GitHub gist, then copy, update or delete the link from the call."
+author = "Simstim Contributors"
+homepage = "https://github.com/pgrekovich/simstim/tree/main/plugins/gist-share"
+min_simstim_version = "0.1.0"
+entry = "index.html"
+
+permissions = [
+  "calls:read",
+  "calls:write",
+  "secrets",
+  "network:api.github.com",
+]
+
+[[views]]
+id = "share"
+slot = "session.drawer"
+title = "Share as Gist"
+icon = "send"
+
+[[actions]]
+id = "share-summary"
+slot = "session.action"
+title = "Share summary as secret gist"
+allow_while_recording = false
+
+[[actions]]
+id = "share-transcript"
+slot = "session.action"
+title = "Share transcript as secret gist"
+allow_while_recording = false
+
+[[settings]]
+key = "github_token"
+type = "secret"
+label = "GitHub token"
+description = "A classic token with only the gist scope, or a fine-grained token with the Gists: write permission. Stored in macOS Keychain under simstim.plugin.gist-share."

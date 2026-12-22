@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Share as Gist</title>
+    <link rel="stylesheet" href="simstim-plugin://sdk/theme.css" />
+    <style>
+      [hidden] {
+        display: none !important;
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        font-size: 12.5px;
+      }
+      p {
+        margin: 0;
+      }
+      .sp-card {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .link {
+        overflow: hidden;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--voice-remote-foreground);
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11.5px;
+      }
+      .link:hover {
+        text-decoration: underline;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .error {
+        color: var(--destructive);
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="wrap sp-drawer" hidden>
+      <p class="sp-muted">
+        Secret gists are unlisted, not private. Anyone with the link can read them.
+      </p>
+
+      <div id="setup" class="sp-card" hidden>
+        <strong>Add a GitHub token</strong>
+        <p class="sp-muted">
+          Create a token with the gist scope, then paste it into Settings &gt; Plugins &gt;
+          Share as Gist &gt; Configure.
+        </p>
+        <div class="buttons">
+          <button id="create-token" type="button" class="sp-btn">Create token on GitHub</button>
+        </div>
+      </div>
+
+      <div id="parts" class="wrap"></div>
+      <p id="message" role="status" hidden></p>
+    </div>
+
+    <template id="part-template">
+      <section class="sp-card">
+        <strong data-ref="title"></strong>
+        <p data-ref="status" class="sp-muted"></p>
+        <button data-ref="open" type="button" class="link"></button>
+        <div class="buttons">
+          <button data-ref="share" type="button" class="sp-btn sp-btn-primary">
+            Create secret gist
+          </button>
+          <button data-ref="copy" type="button" class="sp-btn sp-btn-primary">Copy link</button>
+          <button data-ref="update" type="button" class="sp-btn">Update</button>
+          <button data-ref="remove" type="button" class="sp-btn">Delete</button>
+        </div>
+      </section>
+    </template>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -2,6 +2,66 @@
   "schema_version": 1,
   "plugins": [
     {
+      "id": "gist-share",
+      "name": "Share as Gist",
+      "version": "0.1.0",
+      "description": "Share a call's summary or transcript as a secret GitHub gist, then copy, update or delete the link from the call.",
+      "author": "Simstim Contributors",
+      "homepage": "https://github.com/pgrekovich/simstim/tree/main/plugins/gist-share",
+      "min_simstim_version": "0.1.0",
+      "permissions": [
+        "calls:read",
+        "calls:write",
+        "secrets",
+        "network:api.github.com"
+      ],
+      "hooks": [],
+      "views": [
+        {
+          "id": "share",
+          "slot": "session.drawer",
+          "title": "Share as Gist",
+          "icon": "send"
+        }
+      ],
+      "actions": [
+        {
+          "id": "share-summary",
+          "slot": "session.action",
+          "title": "Share summary as secret gist",
+          "allow_while_recording": false
+        },
+        {
+          "id": "share-transcript",
+          "slot": "session.action",
+          "title": "Share transcript as secret gist",
+          "allow_while_recording": false
+        }
+      ],
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "6ade5a3e50cf0eda2fd7b0bab82afed189d04a5ce807f925a823959cb6166b88",
+          "bytes": 1361
+        },
+        {
+          "path": "index.html",
+          "sha256": "92a966dc313cfa81227a4bd5c67b64b2bba20a3aa9aabb32767f503fb5ece1ef",
+          "bytes": 2646
+        },
+        {
+          "path": "main.js",
+          "sha256": "726ed7bfdc1be286b30ccc87d77b9ab3d9b6044f0e47e07f47d1b37627fa9578",
+          "bytes": 9494
+        },
+        {
+          "path": "plugin.toml",
+          "sha256": "ea3e63ae18201a243e3b0a790ffc97a4da871d49f0929de68184f0bc3f96e9bb",
+          "bytes": 1058
+        }
+      ]
+    },
+    {
       "id": "transcript-glossary",
       "name": "Transcript Glossary",
       "version": "0.1.0",

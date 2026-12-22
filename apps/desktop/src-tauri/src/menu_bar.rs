@@ -58,8 +58,7 @@ impl MenuBar {
         )?;
 
         TrayIconBuilder::with_id(TRAY_ID)
-            .icon(menu_icon(false))
-            .icon_as_template(true)
+            .icon_templated(menu_icon(false))
             .tooltip("Simstim")
             .menu(&menu)
             .show_menu_on_left_click(true)
@@ -130,7 +129,7 @@ impl MenuBar {
         let _ = self.toggle_item.set_text("Start Recording");
         let _ = self.note_item.set_text("New Note");
         if let Some(tray) = self.app.tray_by_id(TRAY_ID) {
-            let _ = tray.set_icon_with_as_template(Some(menu_icon(false)), true);
+            let _ = tray.set_icon_templated(Some(menu_icon(false)));
             // `None` leaves the previous native title visible on macOS with
             // some tray-icon/Tauri combinations. An explicit empty title is
             // the reliable way to remove the elapsed timer after Stop.
@@ -147,7 +146,7 @@ impl MenuBar {
         let _ = self.toggle_item.set_text("Stop Recording");
         let _ = self.note_item.set_text("Add Note");
         if let Some(tray) = self.app.tray_by_id(TRAY_ID) {
-            let _ = tray.set_icon_with_as_template(Some(menu_icon(true)), true);
+            let _ = tray.set_icon_templated(Some(menu_icon(true)));
             let _ = tray.set_title(Some("00:00"));
             let _ = tray.set_tooltip(Some("Simstim is recording"));
         }

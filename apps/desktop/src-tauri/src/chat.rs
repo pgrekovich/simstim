@@ -471,7 +471,7 @@ fn validate_ask(
     // the local transcription engine.
     if provider == "local" {
         return Err(
-            "the on-device model can't search your notes; pick Claude Code or Codex under Settings > Summaries to ask questions"
+            "the on-device model can't search your notes; pick Claude Code or Codex under Settings > AI & Summaries to ask questions"
                 .to_string(),
         );
     }
@@ -1515,7 +1515,7 @@ ERROR: {"error":{"code":"model_not_found"}}"#;
             cmd.args(["-c", "cat >/dev/null; printf '%s' \"$1\" >&2; exit 1", "fixture", raw]);
             let error = run_chat(cmd, Some(Path::new("/unused/answer")), "synthetic question",
                 &AtomicBool::new(false), &mut |_| {}).unwrap_err();
-            assert!(error.contains("Settings > Summaries"), "{error}");
+            assert!(error.contains("Settings > AI & Summaries"), "{error}");
             assert!(error.contains("update Codex or choose Default"), "{error}");
             assert!(!error.contains("{\""), "{error}");
             assert!(!error.contains("warning:"), "{error}");

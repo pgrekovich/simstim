@@ -126,7 +126,7 @@ export function AiSetup({ providers, onConnected, allowUpdates = false }: {
               </span>}
             </div>;
           })}
-          <Button variant="ghost" size="sm" className="self-start" disabled={checkingUpdates}
+          <Button variant="ghost" size="sm" className="-ml-3 self-start text-[12px]" disabled={checkingUpdates}
             onClick={() => void refreshUpdates(true)}>
             Check for updates
           </Button>

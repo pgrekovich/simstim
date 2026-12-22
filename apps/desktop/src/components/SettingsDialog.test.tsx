@@ -166,36 +166,66 @@ function section(id: string): HTMLElement {
   return el;
 }
 
-describe("SettingsDialog: one page, no engine names", () => {
-  it("has no left rail and no page switcher: every section is on one scrolling page", async () => {
+describe("SettingsDialog: pages, no engine names", () => {
+  it("shows one page at a time and switches from the sidebar", async () => {
     render(<SettingsDialog open onOpenChange={() => {}} />);
     await screen.findByRole("checkbox", { name: /show in dock/i });
 
-    for (const id of [
-      "settings-general",
-      "settings-recording",
-      "settings-transcription",
-      "settings-summaries",
-      "settings-storage",
-    ]) {
-      expect(section(id)).toBeVisible();
-    }
-    for (const name of [/^general$/i, /^recording$/i, /^transcription$/i, /^summaries$/i, /^storage$/i]) {
-      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    }
-    expect(screen.getByRole("button", { name: /notes/i })).toBeVisible();
+    expect(screen.getAllByRole("tab").slice(0, 7).map((tab) => tab.textContent)).toEqual([
+      "General", "Recording", "Transcription", "AI & Summaries", "Prompts", "Plugins", "Storage",
+    ]);
+    expect(section("settings-general")).toBeVisible();
+    expect(section("settings-recording")).not.toBeVisible();
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Recording" }));
+    expect(section("settings-recording")).toBeVisible();
+    expect(section("settings-general")).not.toBeVisible();
+    expect(screen.getByRole("heading", { name: "Recording" })).toBeVisible();
+  });
+
+  it("returns to the last viewed page, and to a requested one", async () => {
+    const { rerender } = render(<SettingsDialog open onOpenChange={() => {}} />);
+    fireEvent.mouseDown(await screen.findByRole("tab", { name: "Storage" }));
+    rerender(<SettingsDialog open={false} onOpenChange={() => {}} />);
+    rerender(<SettingsDialog open onOpenChange={() => {}} />);
+    expect(section("settings-storage")).toBeVisible();
+
+    rerender(<SettingsDialog open={false} onOpenChange={() => {}} />);
+    rerender(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
+    expect(section("settings-transcription")).toBeVisible();
+  });
+
+  it("keeps unsaved input while another page is open", async () => {
+    render(<SettingsDialog open page="prompts" onOpenChange={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add style" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Sales" } });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "General" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Prompts" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Sales");
+  });
+
+  it("marks the pages that need the user", async () => {
+    vi.mocked(ipc.listModels).mockResolvedValue([{ ...parakeet, downloaded: false }, whisperQ8]);
+    vi.mocked(ipc.checkAppUpdate).mockResolvedValueOnce({
+      current_version: "0.12.0",
+      update: { current_version: "0.12.0", latest_version: "0.13.0", notes: null, published: null },
+    });
+    render(<SettingsDialog open onOpenChange={() => {}} />);
+    expect(await screen.findByRole("tab", { name: /general, update available/i })).toBeVisible();
+    expect(await screen.findByRole("tab", { name: /transcription, model needed/i })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Recording" })).toBeVisible();
   });
 
   it("never shows an engine name or a quantization suffix", async () => {
     vi.mocked(ipc.listModels).mockResolvedValue([parakeet, whisperQ8, whisperLargeV3, whisperLargeQ5Retired]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
     await screen.findByRole("radio", { name: "Balanced" });
 
     expect(document.body.textContent).not.toMatch(/parakeet|q8|q5|int8|tdt|whisper large-v3-turbo/i);
   });
 
   it("offers none of the pipeline's plumbing as a setting: no format, no auto-pass or delete-audio toggles", async () => {
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="recording" onOpenChange={() => {}} />);
     await screen.findByRole("checkbox", { name: /keep audio recordings/i });
 
     expect(screen.queryByRole("button", { name: /^aac$/i })).not.toBeInTheDocument();
@@ -236,7 +266,7 @@ describe("SettingsDialog: calls", () => {
     vi.mocked(ipc.setDetectCalls).mockImplementation(async (enabled: boolean) => {
       persisted = { ...persisted, detect_calls: enabled };
     });
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="recording" onOpenChange={() => {}} />);
 
     const autoStop = await screen.findByRole("checkbox", { name: /stop when the call ends/i });
     expect(autoStop).toBeEnabled();
@@ -247,7 +277,7 @@ describe("SettingsDialog: calls", () => {
 
   it("reverts keep-audio and shows the error inline when the save rejects", async () => {
     vi.mocked(ipc.setKeepAudio).mockRejectedValueOnce(new Error("read-only config"));
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="recording" onOpenChange={() => {}} />);
     const toggle = await screen.findByRole("checkbox", { name: /keep audio recordings/i });
     fireEvent.click(toggle);
     await screen.findByText(/read-only config/);
@@ -262,7 +292,7 @@ describe("SettingsDialog: accurate transcript", () => {
     vi.mocked(ipc.setRetranscribeModel).mockImplementation(async (id: string) => {
       persisted = { ...persisted, retranscribe_model: id };
     });
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
 
     const current = await screen.findByRole("radio", { name: "Balanced" });
     expect(current).toBeChecked();
@@ -278,7 +308,7 @@ describe("SettingsDialog: accurate transcript", () => {
       { ...whisperQ8, downloaded: false, size_on_disk_bytes: null },
       whisperLargeV3,
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
 
     const transcription = section("settings-transcription");
     const row = (await within(transcription).findByText("Balanced")).closest("li")!;
@@ -294,7 +324,7 @@ describe("SettingsDialog: accurate transcript", () => {
       whisperQ8,
       whisperLargeV3,
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
 
     const transcription = section("settings-transcription");
     const row = (await within(transcription).findByText("Live speech recognition")).closest("li")!;
@@ -303,7 +333,7 @@ describe("SettingsDialog: accurate transcript", () => {
   });
 
   it("does not mention the live model at all once it is on disk", async () => {
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="transcription" onOpenChange={() => {}} />);
     await screen.findByRole("radio", { name: "Balanced" });
     expect(within(section("settings-transcription")).queryByText(/live speech recognition/i)).not.toBeInTheDocument();
   });
@@ -311,7 +341,7 @@ describe("SettingsDialog: accurate transcript", () => {
 
 describe("SettingsDialog: summaries", () => {
   it("names the one installed assistant with its model menu, no radio to choose from", async () => {
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     await screen.findByText("Written by Claude Code");
     expect(screen.getByText("2.0.0")).toBeInTheDocument();
@@ -327,7 +357,7 @@ describe("SettingsDialog: summaries", () => {
       { id: "claude", name: "Claude Code", available: true, version: "2.0.0" },
       { id: "codex", name: "Codex", available: true, version: "codex-cli 0.149.0" },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     const codex = await screen.findByRole("radio", { name: "Codex" });
     expect(screen.getByRole("radio", { name: "Claude Code" })).toBeChecked();
@@ -344,7 +374,7 @@ describe("SettingsDialog: summaries", () => {
         { value: "gpt-6-luna", label: "GPT-6 Luna" },
       ] },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     const select = await screen.findByRole("combobox", { name: "Codex model" });
     expect(within(select).getByRole("option", { name: "GPT-6.1 Sol" })).toHaveValue("gpt-6.1-sol");
@@ -360,7 +390,7 @@ describe("SettingsDialog: summaries", () => {
       ...baseConfig,
       enhance_models: { claude: "claude-haiku-4-5" },
     });
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     const select = await screen.findByRole("combobox", { name: "Claude Code model" });
     expect(select).toHaveValue("claude-haiku-4-5");
@@ -377,7 +407,7 @@ describe("SettingsDialog: summaries", () => {
         { value: "account-model", label: "Available to this account" },
       ] },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
     const select = await screen.findByRole("combobox", { name: "Codex model" });
     expect(within(select).queryByRole("option", { name: "GPT-6.1 Terra" })).not.toBeInTheDocument();
     fireEvent.change(select, { target: { value: "account-model" } });
@@ -389,7 +419,7 @@ describe("SettingsDialog: summaries", () => {
     vi.mocked(ipc.listEnhanceProviders).mockResolvedValue([
       { id: "codex", name: "Codex", available: true, version: "codex-cli 0.152.0", models: null },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
     const select = await screen.findByRole("combobox", { name: "Codex model" });
     expect(select).toHaveValue("gpt-6.1-terra");
     expect(screen.getByText(/could not load codex models/i)).toBeInTheDocument();
@@ -406,7 +436,7 @@ describe("SettingsDialog: summaries", () => {
     vi.mocked(ipc.listEnhanceProviders)
       .mockResolvedValueOnce([{ id, name, available: true, version: "old-version", models: [] }])
       .mockResolvedValue([{ id, name, available: true, version: "new-version", models: [{ value: model, label }] }]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: `Update ${name}` }));
     await waitFor(() => expect(ipc.setupAi).toHaveBeenCalledExactlyOnceWith(id, true));
     expect(await screen.findByRole("option", { name: label })).toHaveValue(model);
@@ -418,7 +448,7 @@ describe("SettingsDialog: summaries", () => {
     vi.mocked(ipc.listEnhanceProviders).mockResolvedValue([
       { id: "claude", name: "Claude Code", available: true, version: "2.1.236", models: null },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
     const select = await screen.findByRole("combobox", { name: "Claude Code model" });
     expect(within(select).getAllByRole("option")).toHaveLength(1);
     expect(select).toHaveValue("");
@@ -430,7 +460,7 @@ describe("SettingsDialog: summaries", () => {
       { id: "claude", name: "Claude Code", available: false, version: null },
       { id: "codex", name: "Codex", available: false, version: null },
     ]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     await screen.findByText("Connect an AI assistant or add an API key");
     expect(screen.getByRole("checkbox", { name: /summarize after each call/i })).toBeDisabled();
@@ -439,7 +469,7 @@ describe("SettingsDialog: summaries", () => {
   });
 
   it("keeps open loops behind automatic summaries", async () => {
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     const loops = await screen.findByRole("checkbox", { name: /keep open loops/i });
     expect(loops).toHaveAttribute("aria-checked", "true");
@@ -455,7 +485,7 @@ describe("SettingsDialog: summaries", () => {
   });
 
   it("persists the three behavior toggles", async () => {
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="summaries" onOpenChange={() => {}} />);
 
     const auto = await screen.findByRole("checkbox", { name: /summarize after each call/i });
     expect(auto).toHaveAttribute("aria-checked", "true");
@@ -480,7 +510,7 @@ describe("SettingsDialog: storage", () => {
       audio_bytes: 1_857_000_000,
       audio_secs: 345_600,
     });
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="storage" onOpenChange={() => {}} />);
 
     const storage = section("settings-storage");
     await within(storage).findByText("142 calls, one Markdown file each");
@@ -493,7 +523,7 @@ describe("SettingsDialog: storage", () => {
 
   it("lists downloaded models by their role, states real sizes, and never offers to delete the live one", async () => {
     vi.mocked(ipc.listModels).mockResolvedValue([parakeet, whisperQ8, whisperLargeQ5Retired, qwenRetired]);
-    render(<SettingsDialog open onOpenChange={() => {}} />);
+    render(<SettingsDialog open page="storage" onOpenChange={() => {}} />);
 
     const storage = section("settings-storage");
     const live = (await within(storage).findByText("Speech recognition (live)")).closest("li")!;
@@ -516,7 +546,7 @@ describe("SettingsDialog: storage", () => {
   });
 
   it("requires confirmation before deleting, states the real freed size, and disarms on close", async () => {
-    const { rerender } = render(<SettingsDialog open onOpenChange={() => {}} />);
+    const { rerender } = render(<SettingsDialog open page="storage" onOpenChange={() => {}} />);
 
     const row = (await within(section("settings-storage")).findByText("Accurate transcript · Balanced")).closest("li")!;
     fireEvent.click(within(row).getByRole("button", { name: /delete balanced/i }));
@@ -525,7 +555,7 @@ describe("SettingsDialog: storage", () => {
 
     // Closing without choosing disarms the confirm step.
     rerender(<SettingsDialog open={false} onOpenChange={() => {}} />);
-    rerender(<SettingsDialog open onOpenChange={() => {}} />);
+    rerender(<SettingsDialog open page="storage" onOpenChange={() => {}} />);
     const reopened = (await within(section("settings-storage")).findByText("Accurate transcript · Balanced")).closest("li")!;
     expect(within(reopened).queryByRole("button", { name: /delete 874 mb\?/i })).not.toBeInTheDocument();
 

@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ChevronLeft, Trash2 } from "lucide-react";
+import {
+  AudioLines,
+  ChevronLeft,
+  HardDrive,
+  MessageSquareText,
+  Mic,
+  Puzzle,
+  Settings2,
+  Sparkles,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ApiKeysSettings, isApiProvider } from "@/components/ApiKeysSettings";
 import { AiSetup } from "@/components/AiSetup";
@@ -48,6 +60,26 @@ import {
 import { applyTheme } from "@/lib/theme";
 import { enhanceModelOptions } from "@/lib/enhanceModels";
 import { downloadProgressPercent, mergeDownloadProgress } from "@/lib/modelProgress";
+
+export type SettingsPage =
+  | "general"
+  | "recording"
+  | "transcription"
+  | "summaries"
+  | "prompts"
+  | "plugins"
+  | "storage";
+
+/** The sidebar, top to bottom: the app, then a call's path through it, then extras. */
+const PAGES: { id: SettingsPage; label: string; icon: LucideIcon }[] = [
+  { id: "general", label: "General", icon: Settings2 },
+  { id: "recording", label: "Recording", icon: Mic },
+  { id: "transcription", label: "Transcription", icon: AudioLines },
+  { id: "summaries", label: "AI & Summaries", icon: Sparkles },
+  { id: "prompts", label: "Prompts", icon: MessageSquareText },
+  { id: "plugins", label: "Plugins", icon: Puzzle },
+  { id: "storage", label: "Storage", icon: HardDrive },
+];
 
 const THEME_OPTIONS: { value: string; label: string }[] = [
   { value: "light", label: "Light" },
@@ -216,8 +248,23 @@ function ModelName({
   );
 }
 
+/**
+ * One settings page. Every page stays mounted while the dialog is open and is
+ * only hidden, so a half-typed prompt, a running sign-in or a loaded plugin
+ * catalog survives a look at another page.
+ */
+function Page({ id, current, children }: { id: SettingsPage; current: SettingsPage; children: ReactNode }) {
+  return (
+    <TabsContent value={id} forceMount hidden={id !== current} className="h-full overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-[640px] flex-col gap-8 px-8 pb-12 pt-2">{children}</div>
+    </TabsContent>
+  );
+}
+
 interface SettingsDialogProps {
   open: boolean;
+  /** The page to show on opening. Without one, the last viewed page returns. */
+  page?: SettingsPage;
   onOpenChange: (open: boolean) => void;
   /**
    * Called whenever fresh config/model data is fetched (on mount, on open,
@@ -305,12 +352,11 @@ function ModelActions({
 }
 
 /**
- * One settings page for appearance, recording, transcription, optional AI,
- * prompts and storage. Advanced file-only settings are documented
- * separately.
- *
+ * Full-window settings: a sidebar of pages and the chosen page beside it.
+ * Advanced file-only settings are documented separately.
  */
-export function SettingsDialog({ open: isOpen, onOpenChange, onModelsChanged }: SettingsDialogProps) {
+export function SettingsDialog({ open: isOpen, page: requestedPage, onOpenChange, onModelsChanged }: SettingsDialogProps) {
+  const [page, setPage] = useState<SettingsPage>(requestedPage ?? "general");
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loginStatus, setLoginStatus] = useState<LoginStatus | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
@@ -375,6 +421,10 @@ export function SettingsDialog({ open: isOpen, onOpenChange, onModelsChanged }: 
   useEffect(() => {
     refresh().catch(() => {});
   }, [refresh]);
+
+  useEffect(() => {
+    if (isOpen && requestedPage) setPage(requestedPage);
+  }, [isOpen, requestedPage]);
 
   // Re-sync every time the dialog opens: a download can finish while it was
   // closed; the CLI lineup can change; storage figures move.
@@ -780,524 +830,570 @@ export function SettingsDialog({ open: isOpen, onOpenChange, onModelsChanged }: 
   const availableProviders = enhanceProviders.filter((provider) => provider.available);
   const selectedProvider = enhanceProviders.find((provider) => provider.id === config?.enhance_provider);
   const summariesPossible = availableProviders.length > 0;
+  // What the sidebar marks with a dot, so a page that needs the user is found
+  // without opening each one.
+  const attention: Partial<Record<SettingsPage, string>> = {};
+  if (appUpdate?.update) attention.general = "update available";
+  if ((liveModel && !liveModel.downloaded) || retranscribeModelRetired || (models.length > 0 && retranscribeModelMissing)) {
+    attention.transcription = "model needed";
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      {/* Full-window settings: one centered, scrolling column. */}
       <DialogContent
         showCloseButton={false}
         className="top-0 left-0 flex h-full w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none"
       >
-        {/* Same overlay-title-bar drag strip as the main window: the
-            traffic lights float over the left corner, so the back button
-            starts after them. */}
-        <header data-tauri-drag-region className="flex h-14 shrink-0 items-center justify-between gap-6 pl-[88px] pr-8">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onOpenChange(false)}
-              className="flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-left text-[12px] text-quiet-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-            >
-              <ChevronLeft className="size-3.5" />
-              Notes
-            </button>
-            <DialogTitle className="font-serif text-[17px] font-semibold tracking-[-0.005em]">
-              Settings
-            </DialogTitle>
-          </div>
-          <span className="text-[11px] tabular-nums text-muted-foreground">saved automatically</span>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[640px] flex-col gap-10 px-8 pb-12 pt-2">
-            <section id="settings-general" className="flex flex-col gap-1.5">
-              <GroupHeading>General</GroupHeading>
-              <Group>
-                <Row label="Appearance" error={themeError}>
-                  {THEME_OPTIONS.map((option) => (
-                    <Button
-                      key={option.value}
-                      variant={config?.theme === option.value ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => handleSetTheme(option.value)}
-                    >
-                      {option.label}
-                    </Button>
-                  ))}
-                </Row>
-                <Row
-                  label="Launch at login"
-                  htmlFor="launch-at-login"
-                  description={loginStatus === "requires_approval"
-                    ? "Allow Simstim in System Settings > General > Login Items."
-                    : loginStatus === "unavailable"
-                      ? "Available in the installed Simstim app on macOS."
-                      : "Open Simstim when you sign in to your Mac. Recording starts only when you choose."}
-                  error={loginError}
+        <DialogTitle className="sr-only">Settings</DialogTitle>
+        <Tabs
+          orientation="vertical"
+          value={page}
+          onValueChange={(value) => setPage(value as SettingsPage)}
+          className="min-h-0 flex-1 flex-row"
+        >
+          <div className="flex w-[216px] shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
+            {/* Same overlay-title-bar drag strip as the main window: the
+                traffic lights float over the left corner, so the back button
+                starts after them. */}
+            <div data-tauri-drag-region className="flex h-14 shrink-0 items-center pl-[88px] pr-2.5">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-left text-[12px] text-quiet-foreground hover:bg-foreground/[0.06] hover:text-foreground"
+              >
+                <ChevronLeft className="size-3.5" />
+                Notes
+              </button>
+            </div>
+            <TabsList aria-label="Settings" className="flex h-auto min-h-0 flex-1 flex-col items-stretch gap-0.5 overflow-y-auto px-3 pb-3 pt-1">
+              {PAGES.map(({ id, label, icon: Icon }) => (
+                <TabsTrigger
+                  key={id}
+                  value={id}
+                  className="h-8 shrink-0 justify-start gap-2.5 px-2.5 text-left text-[13px] text-foreground data-[state=active]:bg-primary/[0.14] data-[state=active]:font-medium"
                 >
-                  <Checkbox
-                    variant="switch"
-                    id="launch-at-login"
-                    checked={loginStatus === "enabled" || loginStatus === "requires_approval"}
-                    disabled={loginStatus === null || loginStatus === "unavailable" || loginBusy}
-                    onCheckedChange={(checked) => handleSetLaunchAtLogin(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label="Show in Dock"
-                  htmlFor="show-in-dock"
-                  description="Off keeps Simstim in the menu bar only."
-                  error={showInDockError}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="show-in-dock"
-                    checked={config?.show_in_dock ?? true}
-                    disabled={!config}
-                    onCheckedChange={(checked) => handleSetShowInDock(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label={appUpdate ? `Simstim ${appUpdate.current_version}` : "Simstim"}
-                  description={appUpdateBusy === "installing"
-                    ? "Downloading and installing. Simstim restarts when it is done."
-                    : appUpdate?.update
-                      ? `Version ${appUpdate.update.latest_version} is available. Your notes, models and settings stay where they are.`
-                      : appUpdateChecked
-                        ? "You have the latest version."
-                        : "Looks for new releases on GitHub once a day. Installing is always your choice."}
-                  error={appUpdateError}
-                >
-                  {appUpdate?.update ? (
-                    <Button size="sm" disabled={appUpdateBusy !== null} onClick={() => void handleInstallAppUpdate()}>
-                      {appUpdateBusy === "installing" ? "Updating..." : "Update and restart"}
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" disabled={appUpdateBusy !== null} onClick={() => void handleCheckAppUpdate()}>
-                      {appUpdateBusy === "checking" ? "Checking..." : "Check for new version"}
-                    </Button>
-                  )}
-                </Row>
-                <Row
-                  label="Notes folder"
-                  description={
-                    <span
-                      className="block max-w-72 truncate"
-                      title={config?.output_dir ?? ""}
-                    >
-                      {config ? displayPath(config.output_dir) : "..."}
+                  <Icon aria-hidden="true" className="size-[15px] shrink-0 text-primary" />
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  {attention[id] && (
+                    <span title={attention[id]} className="size-1.5 shrink-0 rounded-full bg-primary">
+                      <span className="sr-only">, {attention[id]}</span>
                     </span>
-                  }
-                  error={folderError}
-                >
-                  <Button variant="outline" size="sm" disabled={choosingDir} onClick={handleChooseFolder}>
-                    Change
-                  </Button>
-                </Row>
-                <Row
-                  label="Log"
-                  description="What Simstim reports while it runs, for a bug report. Never your notes or audio."
-                >
-                  <Button variant="outline" size="sm" onClick={() => void revealLog()}>
-                    Reveal in Finder
-                  </Button>
-                </Row>
-              </Group>
-            </section>
-
-            {/* Calls: when capture is offered, and whether audio stays. The
-                auto-stop sub-row is a real dependency of detection. */}
-            <section id="settings-recording" className="flex flex-col gap-1.5">
-              <GroupHeading>Calls</GroupHeading>
-              <Group>
-                <Row
-                  label="Suggest recording when a call starts"
-                  htmlFor="detect-calls"
-                  description="Watches microphone use in known call apps. Recording never starts without your click."
-                  error={detectCallsError}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="detect-calls"
-                    checked={config?.detect_calls ?? true}
-                    disabled={!config}
-                    onCheckedChange={(checked) => handleSetDetectCalls(checked === true)}
-                  />
-                </Row>
-                <Row
-                  sub
-                  dimmed={!config?.detect_calls}
-                  label="Stop when the call ends"
-                  htmlFor="auto-stop-after-call"
-                  description="Waits for the call app to go quiet."
-                  error={autoStopAfterCallError}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="auto-stop-after-call"
-                    checked={config?.auto_stop_after_call ?? false}
-                    disabled={!config || !config.detect_calls}
-                    onCheckedChange={(checked) => handleSetAutoStopAfterCall(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label="Keep audio recordings"
-                  htmlFor="keep-audio"
-                  description="Saved next to each note. Needed for playback and the accurate transcript."
-                  error={keepAudioError}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="keep-audio"
-                    checked={config?.keep_audio ?? true}
-                    disabled={!config}
-                    onCheckedChange={(checked) => handleSetKeepAudio(checked === true)}
-                  />
-                </Row>
-              </Group>
-            </section>
-
-            {/* Transcription: the accurate pass runs on its own after every
-                call; the one decision is which model reads the audio. */}
-            <section id="settings-transcription" className="flex flex-col gap-1.5">
-              <GroupHeading>Accurate transcript</GroupHeading>
-              <p className="max-w-[62ch] text-[11.5px] leading-[1.55] text-muted-foreground">
-                The live transcript follows the call as it happens. A few minutes after a call
-                ends, Simstim re-reads the saved audio with a bigger model: cleaner wording,
-                better names and numbers, much stronger non-English speech.
-                {config && !config.keep_audio && ' Needs "Keep audio recordings" on.'}
-              </p>
-              {retranscribeError && <span className="text-xs text-destructive">{retranscribeError}</span>}
-              {retranscribeModelRetired && (
-                <span className="text-xs text-muted-foreground">
-                  The selected model is no longer offered. Pick another.
-                </span>
-              )}
-              {retranscribeModelMissing && (
-                <span className="text-xs text-muted-foreground">
-                  The selected model is not downloaded. Pick another or download it again.
-                </span>
-              )}
-              <ul className="flex flex-col divide-y divide-border border-y border-border">
-                {retranscribeModels.map((model) => {
-                  const p = progress[model.id];
-                  const busy = busyIds.has(model.id);
-                  return (
-                    <li key={model.id} className="flex flex-col gap-2 px-0.5 py-3.5">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          {model.downloaded && (
-                            <input
-                              type="radio"
-                              name="retranscribe-model"
-                              aria-label={model.name}
-                              checked={config?.retranscribe_model === model.id}
-                              disabled={busy}
-                              onChange={() => handleSetRetranscribeModel(model.id)}
-                              className={RADIO_CLASS}
-                            />
-                          )}
-                          <ModelName
-                            name={model.name}
-                            detail={
-                              model.tagline
-                                ? `${model.tagline} · ${humanSizeMb(model.size_mb)}`
-                                : humanSizeMb(model.size_mb)
-                            }
-                          />
-                        </div>
-                        {!model.downloaded && (!p || p.phase === "error") && (
-                          <Button variant="outline" size="sm" onClick={() => handleDownload(model.id)}>
-                            Download
-                          </Button>
-                        )}
-                      </div>
-                      {!model.downloaded && <ModelProgress progress={p} />}
-                    </li>
-                  );
-                })}
-                {/* The live model only surfaces while it is missing: there
-                    is nothing to configure about it once it's on disk. */}
-                {liveModel && !liveModel.downloaded && (
-                  <li className="flex flex-col gap-2 px-0.5 py-3.5">
-                    <div className="flex items-center justify-between gap-3">
-                      <ModelName
-                        name="Live speech recognition"
-                        detail={`Needed to record · ${humanSizeMb(liveModel.size_mb)}`}
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col">
+            <header data-tauri-drag-region className="flex h-14 shrink-0 items-center">
+              <div data-tauri-drag-region className="mx-auto flex w-full max-w-[640px] items-center justify-between gap-6 px-8">
+                <h2 data-tauri-drag-region className="text-[17px] font-semibold tracking-[-0.005em]">
+                  {PAGES.find((item) => item.id === page)?.label}
+                </h2>
+                <span className="text-[11px] text-muted-foreground">saved automatically</span>
+              </div>
+            </header>
+            <div className="min-h-0 flex-1">
+              <Page id="general" current={page}>
+                <section id="settings-general" className="flex flex-col gap-1.5">
+                  <Group>
+                    <Row label="Appearance" error={themeError}>
+                      {THEME_OPTIONS.map((option) => (
+                        <Button
+                          key={option.value}
+                          variant={config?.theme === option.value ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handleSetTheme(option.value)}
+                        >
+                          {option.label}
+                        </Button>
+                      ))}
+                    </Row>
+                    <Row
+                      label="Launch at login"
+                      htmlFor="launch-at-login"
+                      description={loginStatus === "requires_approval"
+                        ? "Allow Simstim in System Settings > General > Login Items."
+                        : loginStatus === "unavailable"
+                          ? "Available in the installed Simstim app on macOS."
+                          : "Open Simstim when you sign in to your Mac. Recording starts only when you choose."}
+                      error={loginError}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="launch-at-login"
+                        checked={loginStatus === "enabled" || loginStatus === "requires_approval"}
+                        disabled={loginStatus === null || loginStatus === "unavailable" || loginBusy}
+                        onCheckedChange={(checked) => handleSetLaunchAtLogin(checked === true)}
                       />
-                      {(!progress[liveModel.id] || progress[liveModel.id].phase === "error") && (
-                        <Button variant="outline" size="sm" onClick={() => handleDownload(liveModel.id)}>
-                          Download
+                    </Row>
+                    <Row
+                      label="Show in Dock"
+                      htmlFor="show-in-dock"
+                      description="Off keeps Simstim in the menu bar only."
+                      error={showInDockError}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="show-in-dock"
+                        checked={config?.show_in_dock ?? true}
+                        disabled={!config}
+                        onCheckedChange={(checked) => handleSetShowInDock(checked === true)}
+                      />
+                    </Row>
+                    <Row
+                      label={appUpdate ? `Simstim ${appUpdate.current_version}` : "Simstim"}
+                      description={appUpdateBusy === "installing"
+                        ? "Downloading and installing. Simstim restarts when it is done."
+                        : appUpdate?.update
+                          ? `Version ${appUpdate.update.latest_version} is available. Your notes, models and settings stay where they are.`
+                          : appUpdateChecked
+                            ? "You have the latest version."
+                            : "Looks for new releases on GitHub once a day. Installing is always your choice."}
+                      error={appUpdateError}
+                    >
+                      {appUpdate?.update ? (
+                        <Button size="sm" disabled={appUpdateBusy !== null} onClick={() => void handleInstallAppUpdate()}>
+                          {appUpdateBusy === "installing" ? "Updating..." : "Update and restart"}
+                        </Button>
+                      ) : (
+                        <Button variant="outline" size="sm" disabled={appUpdateBusy !== null} onClick={() => void handleCheckAppUpdate()}>
+                          {appUpdateBusy === "checking" ? "Checking..." : "Check for new version"}
                         </Button>
                       )}
-                    </div>
-                    <ModelProgress progress={progress[liveModel.id]} />
-                  </li>
-                )}
-              </ul>
-            </section>
-
-            {/* Summaries: who writes them, and what they may touch. */}
-            <section id="settings-summaries" className="flex flex-col gap-1.5">
-              <GroupHeading>Summaries</GroupHeading>
-              <p className="max-w-[62ch] text-[11.5px] leading-[1.55] text-muted-foreground">
-                Use Claude or ChatGPT with your existing account, or your own API key. Summaries and
-                questions send text to that provider, never audio. Your provider's usage
-                limits apply. Turn off automatic summaries to keep text local; your files
-                also work with any assistant you use separately.
-              </p>
-              {isOpen && <AiSetup allowUpdates providers={enhanceProviders} onConnected={async (provider, updating) => {
-                const fresh = await listEnhanceProviders();
-                setEnhanceProviders(fresh);
-                if (!updating && fresh.some((p) => p.id === provider && p.available)) {
-                  await handleSetEnhanceProvider(provider);
-                }
-              }} />}
-              {isOpen && config && <ApiKeysSettings config={config} providers={enhanceProviders} onChanged={async () => {
-                const [freshConfig, freshProviders] = await Promise.all([getConfig(), listEnhanceProviders()]);
-                setConfig(freshConfig);
-                setEnhanceProviders(freshProviders);
-              }} />}
-              {selectedProvider?.available && !isApiProvider(selectedProvider.id) && selectedProvider.models == null && (
-                <p role="status" className="text-[11.5px] text-muted-foreground">
-                  Could not load {selectedProvider.name} models. Choose Default or update {selectedProvider.name} to refresh model support.
-                </p>
-              )}
-              <Group>
-                {!summariesPossible ? (
-                  <Row
-                    label="Connect an AI assistant or add an API key"
-                    description="Recording and transcription also work without AI."
-                  />
-                ) : availableProviders.length === 1 ? (
-                  <Row
-                    label={`Written by ${availableProviders[0].name}`}
-                    description={isApiProvider(availableProviders[0].id) ? config?.enhance_models[availableProviders[0].id] || "Choose a model above" : (availableProviders[0].version ?? "installed").replace(
-                      ` (${availableProviders[0].name})`,
-                      "",
-                    )}
-                    error={enhanceProviderError}
-                  >
-                    {!isApiProvider(availableProviders[0].id) && <select
-                      aria-label={`${availableProviders[0].name} model`}
-                      value={config?.enhance_models?.[availableProviders[0].id] ?? ""}
-                      onChange={(e) => handleSetEnhanceModel(availableProviders[0].id, e.target.value)}
-                      className="h-7 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring"
-                    >
-                      {enhanceModelOptions(availableProviders[0], config?.enhance_models?.[availableProviders[0].id]).map(
-                        (option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        )
-                      )}
-                    </select>}
-                  </Row>
-                ) : (
-                  availableProviders.map((provider) => (
+                    </Row>
                     <Row
-                      key={provider.id}
-                      label={provider.name}
-                      description={isApiProvider(provider.id) ? config?.enhance_models[provider.id] || "Choose a model above" : (provider.version ?? "installed").replace(` (${provider.name})`, "")}
-                      error={config?.enhance_provider === provider.id ? enhanceProviderError : null}
+                      label="Log"
+                      description="What Simstim reports while it runs, for a bug report. Never your notes or audio."
                     >
-                      {config?.enhance_provider === provider.id && !isApiProvider(provider.id) && (
-                        <select
-                          aria-label={`${provider.name} model`}
-                          value={config?.enhance_models?.[provider.id] ?? ""}
-                          onChange={(e) => handleSetEnhanceModel(provider.id, e.target.value)}
+                      <Button variant="outline" size="sm" onClick={() => void revealLog()}>
+                        Reveal in Finder
+                      </Button>
+                    </Row>
+                  </Group>
+                </section>
+              </Page>
+
+              {/* When capture is offered, and whether audio stays. The
+                  auto-stop sub-row is a real dependency of detection. */}
+              <Page id="recording" current={page}>
+                <section id="settings-recording" className="flex flex-col gap-1.5">
+                  <Group>
+                    <Row
+                      label="Suggest recording when a call starts"
+                      htmlFor="detect-calls"
+                      description="Watches microphone use in known call apps. Recording never starts without your click."
+                      error={detectCallsError}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="detect-calls"
+                        checked={config?.detect_calls ?? true}
+                        disabled={!config}
+                        onCheckedChange={(checked) => handleSetDetectCalls(checked === true)}
+                      />
+                    </Row>
+                    <Row
+                      sub
+                      dimmed={!config?.detect_calls}
+                      label="Stop when the call ends"
+                      htmlFor="auto-stop-after-call"
+                      description="Waits for the call app to go quiet."
+                      error={autoStopAfterCallError}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="auto-stop-after-call"
+                        checked={config?.auto_stop_after_call ?? false}
+                        disabled={!config || !config.detect_calls}
+                        onCheckedChange={(checked) => handleSetAutoStopAfterCall(checked === true)}
+                      />
+                    </Row>
+                    <Row
+                      label="Keep audio recordings"
+                      htmlFor="keep-audio"
+                      description="Saved next to each note. Needed for playback and the accurate transcript."
+                      error={keepAudioError}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="keep-audio"
+                        checked={config?.keep_audio ?? true}
+                        disabled={!config}
+                        onCheckedChange={(checked) => handleSetKeepAudio(checked === true)}
+                      />
+                    </Row>
+                  </Group>
+                </section>
+              </Page>
+
+              {/* Transcription: the accurate pass runs on its own after every
+                  call; the one decision is which model reads the audio. */}
+              <Page id="transcription" current={page}>
+                <section id="settings-transcription" className="flex flex-col gap-1.5">
+                  <GroupHeading>Accurate transcript</GroupHeading>
+                  <p className="max-w-[62ch] text-[11.5px] leading-[1.55] text-muted-foreground">
+                    The live transcript follows the call as it happens. A few minutes after a call
+                    ends, Simstim re-reads the saved audio with a bigger model: cleaner wording,
+                    better names and numbers, much stronger non-English speech.
+                    {config && !config.keep_audio && ' Needs "Keep audio recordings" on.'}
+                  </p>
+                  {retranscribeError && <span className="text-xs text-destructive">{retranscribeError}</span>}
+                  {retranscribeModelRetired && (
+                    <span className="text-xs text-muted-foreground">
+                      The selected model is no longer offered. Pick another.
+                    </span>
+                  )}
+                  {retranscribeModelMissing && (
+                    <span className="text-xs text-muted-foreground">
+                      The selected model is not downloaded. Pick another or download it again.
+                    </span>
+                  )}
+                  <ul className="flex flex-col divide-y divide-border border-y border-border">
+                    {retranscribeModels.map((model) => {
+                      const p = progress[model.id];
+                      const busy = busyIds.has(model.id);
+                      return (
+                        <li key={model.id} className="flex flex-col gap-2 px-0.5 py-3.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              {model.downloaded && (
+                                <input
+                                  type="radio"
+                                  name="retranscribe-model"
+                                  aria-label={model.name}
+                                  checked={config?.retranscribe_model === model.id}
+                                  disabled={busy}
+                                  onChange={() => handleSetRetranscribeModel(model.id)}
+                                  className={RADIO_CLASS}
+                                />
+                              )}
+                              <ModelName
+                                name={model.name}
+                                detail={
+                                  model.tagline
+                                    ? `${model.tagline} · ${humanSizeMb(model.size_mb)}`
+                                    : humanSizeMb(model.size_mb)
+                                }
+                              />
+                            </div>
+                            {!model.downloaded && (!p || p.phase === "error") && (
+                              <Button variant="outline" size="sm" onClick={() => handleDownload(model.id)}>
+                                Download
+                              </Button>
+                            )}
+                          </div>
+                          {!model.downloaded && <ModelProgress progress={p} />}
+                        </li>
+                      );
+                    })}
+                    {/* The live model only surfaces while it is missing: there
+                        is nothing to configure about it once it's on disk. */}
+                    {liveModel && !liveModel.downloaded && (
+                      <li className="flex flex-col gap-2 px-0.5 py-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <ModelName
+                            name="Live speech recognition"
+                            detail={`Needed to record · ${humanSizeMb(liveModel.size_mb)}`}
+                          />
+                          {(!progress[liveModel.id] || progress[liveModel.id].phase === "error") && (
+                            <Button variant="outline" size="sm" onClick={() => handleDownload(liveModel.id)}>
+                              Download
+                            </Button>
+                          )}
+                        </div>
+                        <ModelProgress progress={progress[liveModel.id]} />
+                      </li>
+                    )}
+                  </ul>
+                </section>
+              </Page>
+
+              {/* Summaries: who writes them, and what they may touch. */}
+              <Page id="summaries" current={page}>
+                <section id="settings-summaries" className="flex flex-col gap-1.5">
+                  <GroupHeading>Assistant</GroupHeading>
+                  <p className="max-w-[62ch] text-[11.5px] leading-[1.55] text-muted-foreground">
+                    Use Claude or ChatGPT with your existing account, or your own API key. Summaries and
+                    questions send text to that provider, never audio. Your provider's usage
+                    limits apply. Turn off automatic summaries to keep text local; your files
+                    also work with any assistant you use separately.
+                  </p>
+                  <Group>
+                    {!summariesPossible ? (
+                      <Row
+                        label="Connect an AI assistant or add an API key"
+                        description="Recording and transcription also work without AI."
+                      />
+                    ) : availableProviders.length === 1 ? (
+                      <Row
+                        label={`Written by ${availableProviders[0].name}`}
+                        description={isApiProvider(availableProviders[0].id) ? config?.enhance_models[availableProviders[0].id] || "Choose a model below" : (availableProviders[0].version ?? "installed").replace(
+                          ` (${availableProviders[0].name})`,
+                          "",
+                        )}
+                        error={enhanceProviderError}
+                      >
+                        {!isApiProvider(availableProviders[0].id) && <select
+                          aria-label={`${availableProviders[0].name} model`}
+                          value={config?.enhance_models?.[availableProviders[0].id] ?? ""}
+                          onChange={(e) => handleSetEnhanceModel(availableProviders[0].id, e.target.value)}
                           className="h-7 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring"
                         >
-                          {enhanceModelOptions(provider, config?.enhance_models?.[provider.id]).map(
+                          {enhanceModelOptions(availableProviders[0], config?.enhance_models?.[availableProviders[0].id]).map(
                             (option) => (
                               <option key={option.value} value={option.value}>
                                 {option.label}
                               </option>
                             )
                           )}
-                        </select>
-                      )}
-                      <input
-                        type="radio"
-                        name="enhance-provider"
-                        aria-label={provider.name}
-                        checked={config?.enhance_provider === provider.id}
-                        onChange={() => handleSetEnhanceProvider(provider.id)}
-                        className={RADIO_CLASS}
+                        </select>}
+                      </Row>
+                    ) : (
+                      availableProviders.map((provider) => (
+                        <Row
+                          key={provider.id}
+                          label={provider.name}
+                          description={isApiProvider(provider.id) ? config?.enhance_models[provider.id] || "Choose a model below" : (provider.version ?? "installed").replace(` (${provider.name})`, "")}
+                          error={config?.enhance_provider === provider.id ? enhanceProviderError : null}
+                        >
+                          {config?.enhance_provider === provider.id && !isApiProvider(provider.id) && (
+                            <select
+                              aria-label={`${provider.name} model`}
+                              value={config?.enhance_models?.[provider.id] ?? ""}
+                              onChange={(e) => handleSetEnhanceModel(provider.id, e.target.value)}
+                              className="h-7 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring"
+                            >
+                              {enhanceModelOptions(provider, config?.enhance_models?.[provider.id]).map(
+                                (option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                )
+                              )}
+                            </select>
+                          )}
+                          <input
+                            type="radio"
+                            name="enhance-provider"
+                            aria-label={provider.name}
+                            checked={config?.enhance_provider === provider.id}
+                            onChange={() => handleSetEnhanceProvider(provider.id)}
+                            className={RADIO_CLASS}
+                          />
+                        </Row>
+                      ))
+                    )}
+                  </Group>
+                  {selectedProvider && !selectedProvider.available && summariesPossible && (
+                    <span className="text-xs text-muted-foreground">
+                      {selectedProvider.name} is unavailable; connect it or choose another provider.
+                    </span>
+                  )}
+                  {selectedProvider?.available && !isApiProvider(selectedProvider.id) && selectedProvider.models == null && (
+                    <p role="status" className="text-[11.5px] text-muted-foreground">
+                      Could not load {selectedProvider.name} models. Choose Default or update {selectedProvider.name} to refresh model support.
+                    </p>
+                  )}
+                  {isOpen && <AiSetup allowUpdates providers={enhanceProviders} onConnected={async (provider, updating) => {
+                    const fresh = await listEnhanceProviders();
+                    setEnhanceProviders(fresh);
+                    if (!updating && fresh.some((p) => p.id === provider && p.available)) {
+                      await handleSetEnhanceProvider(provider);
+                    }
+                  }} />}
+                  {isOpen && config && <ApiKeysSettings config={config} providers={enhanceProviders} onChanged={async () => {
+                    const [freshConfig, freshProviders] = await Promise.all([getConfig(), listEnhanceProviders()]);
+                    setConfig(freshConfig);
+                    setEnhanceProviders(freshProviders);
+                  }} />}
+                </section>
+                <section className="flex flex-col gap-1.5">
+                  <GroupHeading>Summaries</GroupHeading>
+                  <Group>
+                    <Row
+                      label="Summarize after each call"
+                      htmlFor="auto-enhance"
+                      description="Decisions and action items, written below your notes."
+                      error={autoEnhanceError}
+                      dimmed={!summariesPossible}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="auto-enhance"
+                        checked={config?.auto_enhance ?? false}
+                        disabled={!config || !summariesPossible}
+                        onCheckedChange={(checked) => handleSetAutoEnhance(checked === true)}
                       />
                     </Row>
-                  ))
-                )}
-                <Row
-                  label="Summarize after each call"
-                  htmlFor="auto-enhance"
-                  description="Decisions and action items, written below your notes."
-                  error={autoEnhanceError}
-                  dimmed={!summariesPossible}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="auto-enhance"
-                    checked={config?.auto_enhance ?? false}
-                    disabled={!config || !summariesPossible}
-                    onCheckedChange={(checked) => handleSetAutoEnhance(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label="Keep open loops"
-                  htmlFor="track-open-loops"
-                  description="After each summary, promises and open questions go into Open loops.md beside your notes."
-                  error={trackLoopsError}
-                  dimmed={!summariesPossible || !config?.auto_enhance}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="track-open-loops"
-                    checked={(config?.track_open_loops ?? false) && (config?.auto_enhance ?? false)}
-                    disabled={!config || !summariesPossible || !config.auto_enhance}
-                    onCheckedChange={(checked) => handleSetTrackOpenLoops(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label="Let summaries title notes"
-                  htmlFor="enhance-rename-title"
-                  description={'Only titles Simstim made up ("Untitled", "Zoom call 14:03"). Yours are never touched.'}
-                  error={renameTitleError}
-                  dimmed={!summariesPossible}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="enhance-rename-title"
-                    checked={config?.enhance_rename_title ?? false}
-                    disabled={!config || !summariesPossible}
-                    onCheckedChange={(checked) => handleSetEnhanceRenameTitle(checked === true)}
-                  />
-                </Row>
-                <Row
-                  label="Use calendar for context"
-                  htmlFor="enhance-use-calendar"
-                  description="Names the meeting and its people from the overlapping calendar event, through your Claude connectors."
-                  error={useCalendarError}
-                  dimmed={!summariesPossible || isApiProvider(config?.enhance_provider ?? "")}
-                >
-                  <Checkbox
-                    variant="switch"
-                    id="enhance-use-calendar"
-                    checked={config?.enhance_use_calendar ?? false}
-                    disabled={!config || !summariesPossible || isApiProvider(config.enhance_provider)}
-                    onCheckedChange={(checked) => handleSetEnhanceUseCalendar(checked === true)}
-                  />
-                </Row>
-              </Group>
-              {selectedProvider && !selectedProvider.available && summariesPossible && (
-                <span className="text-xs text-muted-foreground">
-                  {selectedProvider.name} is unavailable; connect it or choose another provider.
-                </span>
-              )}
-            </section>
-
-            {/*
- * Prompt settings edit and save prompts.toml.
- *
- */}
-            <PromptsSettings open={isOpen} />
-
-            <PluginsSettings open={isOpen} />
-
-            {/* Storage: the user's own data first (kilobytes of Markdown next
-                to gigabytes of audio is the point), then the models, which
-                is also where deletion lives. */}
-            <section id="settings-storage" className="flex flex-col gap-7">
-              <div className="flex flex-col gap-1.5">
-                <GroupHeading
-                  right={storage ? humanBytes(storage.notes_bytes + storage.audio_bytes) : null}
-                >
-                  Your calls
-                </GroupHeading>
-                <Group>
-                  <Row
-                    label="Notes"
-                    description={
-                      storage
-                        ? `${storage.note_count} ${storage.note_count === 1 ? "call" : "calls"}, one Markdown file each`
-                        : "..."
-                    }
-                  >
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {storage ? humanBytes(storage.notes_bytes) : "..."}
-                    </span>
-                  </Row>
-                  <Row
-                    label="Call audio"
-                    description={
-                      storage
-                        ? storage.audio_bytes > 0
-                          ? humanHours(storage.audio_secs)
-                          : "No audio kept"
-                        : "..."
-                    }
-                  >
-                    <span className="text-[11px] tabular-nums text-muted-foreground">
-                      {storage ? humanBytes(storage.audio_bytes) : "..."}
-                    </span>
-                  </Row>
-                </Group>
-                <p className="text-[11px] leading-[1.5] text-muted-foreground">
-                  Everything above lives in{" "}
-                  <span>{config ? displayPath(config.output_dir) : "the notes folder"}</span>{" "}
-                  and is yours to move, sync or delete.
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <GroupHeading right={humanBytes(totalDiskUsed(models))}>Speech models</GroupHeading>
-                <ul className="flex flex-col divide-y divide-border border-y border-border">
-                  {models.filter((model) => model.downloaded).map((model) => {
-                    const busy = busyIds.has(model.id);
-                    return (
-                      <li key={model.id} className="flex flex-col gap-2 px-0.5 py-3.5">
-                        <div className="flex items-center justify-between gap-3">
-                          <ModelName
-                            name={storageName(model)}
-                            detail={model.retired ? "(no longer offered)" : undefined}
-                            mutedName={model.retired}
-                          />
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <span className="text-[11px] tabular-nums text-muted-foreground">
-                              {humanBytes(freedBytes(model))}
-                            </span>
-                            {/* The live model never offers deletion: it is
-                                what records the call. */}
-                            {model.role !== "live" && (
-                              <ModelActions
-                                model={model}
-                                busy={busy}
-                                confirming={deleteConfirmId === model.id}
-                                onDeleteClick={handleDeleteClick}
-                                onConfirmDelete={handleConfirmDelete}
-                                onCancelDelete={handleCancelDelete}
-                              />
-                            )}
-                          </div>
-                        </div>
-                        {deleteErrors[model.id] && (
-                          <span className="text-xs text-destructive">{deleteErrors[model.id]}</span>
-                        )}
-                      </li>
-                    );
-                  })}
-                  {!models.some((model) => model.downloaded) && (
-                    <li>
-                      <Row
-                        label="No models on disk yet"
-                        description="They download on their own the first time they are needed."
+                    <Row
+                      label="Keep open loops"
+                      htmlFor="track-open-loops"
+                      description="After each summary, promises and open questions go into Open loops.md beside your notes."
+                      error={trackLoopsError}
+                      dimmed={!summariesPossible || !config?.auto_enhance}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="track-open-loops"
+                        checked={(config?.track_open_loops ?? false) && (config?.auto_enhance ?? false)}
+                        disabled={!config || !summariesPossible || !config.auto_enhance}
+                        onCheckedChange={(checked) => handleSetTrackOpenLoops(checked === true)}
                       />
-                    </li>
-                  )}
-                </ul>
-              </div>
-            </section>
+                    </Row>
+                    <Row
+                      label="Let summaries title notes"
+                      htmlFor="enhance-rename-title"
+                      description={'Only titles Simstim made up ("Untitled", "Zoom call 14:03"). Yours are never touched.'}
+                      error={renameTitleError}
+                      dimmed={!summariesPossible}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="enhance-rename-title"
+                        checked={config?.enhance_rename_title ?? false}
+                        disabled={!config || !summariesPossible}
+                        onCheckedChange={(checked) => handleSetEnhanceRenameTitle(checked === true)}
+                      />
+                    </Row>
+                    <Row
+                      label="Use calendar for context"
+                      htmlFor="enhance-use-calendar"
+                      description="Names the meeting and its people from the overlapping calendar event, through your Claude connectors."
+                      error={useCalendarError}
+                      dimmed={!summariesPossible || isApiProvider(config?.enhance_provider ?? "")}
+                    >
+                      <Checkbox
+                        variant="switch"
+                        id="enhance-use-calendar"
+                        checked={config?.enhance_use_calendar ?? false}
+                        disabled={!config || !summariesPossible || isApiProvider(config.enhance_provider)}
+                        onCheckedChange={(checked) => handleSetEnhanceUseCalendar(checked === true)}
+                      />
+                    </Row>
+                  </Group>
+                </section>
+              </Page>
+
+              <Page id="prompts" current={page}>
+                <PromptsSettings open={isOpen} />
+              </Page>
+
+              <Page id="plugins" current={page}>
+                <PluginsSettings open={isOpen} />
+              </Page>
+
+              {/* Storage: the user's own data first (kilobytes of Markdown next
+                  to gigabytes of audio is the point), then the models, which
+                  is also where deletion lives. */}
+              <Page id="storage" current={page}>
+                <section id="settings-storage" className="flex flex-col gap-7">
+                  <div className="flex flex-col gap-1.5">
+                    <GroupHeading
+                      right={storage ? humanBytes(storage.notes_bytes + storage.audio_bytes) : null}
+                    >
+                      Your calls
+                    </GroupHeading>
+                    <Group>
+                      <Row
+                        label="Notes folder"
+                        description={
+                          <span
+                            className="block max-w-72 truncate"
+                            title={config?.output_dir ?? ""}
+                          >
+                            {config ? displayPath(config.output_dir) : "..."}
+                          </span>
+                        }
+                        error={folderError}
+                      >
+                        <Button variant="outline" size="sm" disabled={choosingDir} onClick={handleChooseFolder}>
+                          Change
+                        </Button>
+                      </Row>
+                      <Row
+                        label="Notes"
+                        description={
+                          storage
+                            ? `${storage.note_count} ${storage.note_count === 1 ? "call" : "calls"}, one Markdown file each`
+                            : "..."
+                        }
+                      >
+                        <span className="text-[11px] tabular-nums text-muted-foreground">
+                          {storage ? humanBytes(storage.notes_bytes) : "..."}
+                        </span>
+                      </Row>
+                      <Row
+                        label="Call audio"
+                        description={
+                          storage
+                            ? storage.audio_bytes > 0
+                              ? humanHours(storage.audio_secs)
+                              : "No audio kept"
+                            : "..."
+                        }
+                      >
+                        <span className="text-[11px] tabular-nums text-muted-foreground">
+                          {storage ? humanBytes(storage.audio_bytes) : "..."}
+                        </span>
+                      </Row>
+                    </Group>
+                    <p className="text-[11px] leading-[1.5] text-muted-foreground">
+                      Plain files in one folder, yours to move, sync or delete.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <GroupHeading right={humanBytes(totalDiskUsed(models))}>Speech models</GroupHeading>
+                    <ul className="flex flex-col divide-y divide-border border-y border-border">
+                      {models.filter((model) => model.downloaded).map((model) => {
+                        const busy = busyIds.has(model.id);
+                        return (
+                          <li key={model.id} className="flex flex-col gap-2 px-0.5 py-3.5">
+                            <div className="flex items-center justify-between gap-3">
+                              <ModelName
+                                name={storageName(model)}
+                                detail={model.retired ? "(no longer offered)" : undefined}
+                                mutedName={model.retired}
+                              />
+                              <div className="flex shrink-0 items-center gap-1.5">
+                                <span className="text-[11px] tabular-nums text-muted-foreground">
+                                  {humanBytes(freedBytes(model))}
+                                </span>
+                                {/* The live model never offers deletion: it is
+                                    what records the call. */}
+                                {model.role !== "live" && (
+                                  <ModelActions
+                                    model={model}
+                                    busy={busy}
+                                    confirming={deleteConfirmId === model.id}
+                                    onDeleteClick={handleDeleteClick}
+                                    onConfirmDelete={handleConfirmDelete}
+                                    onCancelDelete={handleCancelDelete}
+                                  />
+                                )}
+                              </div>
+                            </div>
+                            {deleteErrors[model.id] && (
+                              <span className="text-xs text-destructive">{deleteErrors[model.id]}</span>
+                            )}
+                          </li>
+                        );
+                      })}
+                      {!models.some((model) => model.downloaded) && (
+                        <li>
+                          <Row
+                            label="No models on disk yet"
+                            description="They download on their own the first time they are needed."
+                          />
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                </section>
+              </Page>
+            </div>
           </div>
-        </div>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );

@@ -371,7 +371,6 @@ export function PromptsSettings({ open }: { open: boolean }) {
   return (
     <section id="settings-prompts" className="flex flex-col gap-7">
       <div className="flex flex-col gap-1.5">
-        <GroupHeading>Prompts</GroupHeading>
         <p className="max-w-[62ch] text-[11.5px] leading-[1.55] text-muted-foreground">
           Your words for the assistant. Summary styles decide how a note's summary is written;
           quick questions are shortcuts in Ask this call and Ask your notes. All of it is one

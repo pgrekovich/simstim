@@ -1119,13 +1119,13 @@ pub(crate) fn model_access_error(detail: &str) -> Option<String> {
         value.pointer("/error/code").or_else(|| value.get("code"))
             .and_then(serde_json::Value::as_str) == Some("model_not_found")
     });
-    denied.then(|| "Codex could not use the selected model. In Settings > Summaries, update Codex or choose Default, then retry. Model availability also depends on your account.".to_owned())
+    denied.then(|| "Codex could not use the selected model. In Settings > AI & Summaries, update Codex or choose Default, then retry. Model availability also depends on your account.".to_owned())
 }
 
 /// Claude can report failures as result envelopes, API JSON, or a model-selection message.
 /// Preserve ordinary provider errors, and give model failures a Settings recovery path.
 pub(crate) fn claude_error(detail: &str) -> Option<String> {
-    let model_guidance = "Claude Code could not use the selected model. In Settings > Summaries, update Claude Code or choose Default, then retry. Model availability also depends on your account.";
+    let model_guidance = "Claude Code could not use the selected model. In Settings > AI & Summaries, update Claude Code or choose Default, then retry. Model availability also depends on your account.";
     let plain = detail.trim().strip_prefix("Error: ").unwrap_or(detail.trim());
     if plain.starts_with("There's an issue with the selected model")
         || plain.starts_with("There is an issue with the selected model") {

@@ -58,7 +58,7 @@ ordinary search continue to work.
 
 ## Use your own API key
 
-In **Settings > Summaries > Use your own API key**, choose OpenAI,
+In **Settings > AI & Summaries > Use your own API key**, choose OpenAI,
 Anthropic or OpenRouter, enter your key and choose **Load models**. Pick a
 model from the searchable menu, then choose **Save and use API**. The same
 provider and model handle summaries and questions. With a saved key, opening

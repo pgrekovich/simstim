@@ -477,10 +477,7 @@ export function PluginsSettings({ open: isOpen }: { open: boolean }) {
 
   return (
     <section id="settings-plugins" className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-          Plugins
-        </h2>
+      <div className="flex items-center">
         <div
           role="tablist"
           aria-label="Plugin lists"

@@ -43,7 +43,7 @@ import {
   type TranscriptFindRequest,
 } from "@/components/SessionView";
 import { Sidebar } from "@/components/Sidebar";
-import { SettingsDialog } from "@/components/SettingsDialog";
+import { SettingsDialog, type SettingsPage } from "@/components/SettingsDialog";
 import { CUSTOM_PROMPT_NAME, SummaryPromptDialog } from "@/components/SummaryPromptDialog";
 import { Onboarding } from "@/components/Onboarding";
 import { ProviderUpdateBanner } from "@/components/ProviderUpdateBanner";
@@ -375,6 +375,12 @@ function App() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [busy, setBusy] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>();
+  /** Opens Settings on `page`, or where the user last was without one. */
+  const openSettings = useCallback((page?: SettingsPage) => {
+    setSettingsPage(page);
+    setSettingsOpen(true);
+  }, []);
   // The one-off summary prompt dialog behind More > Summarize as.
   const [summaryPromptOpen, setSummaryPromptOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -714,7 +720,7 @@ function App() {
 
   useEffect(() => {
     const unlisten = listen("menu-bar-open-settings", () => {
-      void showMainWindow().then(() => setSettingsOpen(true));
+      void showMainWindow().then(() => openSettings());
     });
     return () => {
       unlisten.then((f) => f());
@@ -1269,7 +1275,7 @@ function App() {
         setSurface(null);
         void handleStart();
       },
-      openSettings: () => setSettingsOpen(true),
+      openSettings: () => openSettings(),
       openSearch: () => {
         if (appConfig?.onboarding_complete && !settingsOpen) setSearchOpen(true);
       },
@@ -1584,11 +1590,12 @@ function App() {
         <Onboarding
           config={appConfig}
           models={models}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings()}
           onComplete={handleModelsChanged}
         />
         <SettingsDialog
           open={settingsOpen}
+          page={settingsPage}
           onOpenChange={setSettingsOpen}
           onModelsChanged={handleModelsChanged}
         />
@@ -1712,7 +1719,7 @@ function App() {
           )}
 
           {showTopbar && showModelHint && (
-            <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => openSettings("transcription")}>
               Open settings
             </Button>
           )}
@@ -1859,7 +1866,7 @@ function App() {
                   <DropdownMenuSeparator />
                 </>
               )}
-              <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
+              <DropdownMenuItem onSelect={() => openSettings()}>
                 <Settings />
                 Settings
               </DropdownMenuItem>
@@ -1930,7 +1937,7 @@ function App() {
             <EmptyState
               onNewNote={handleNewSession}
               onStartRecording={() => void handleStart()}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings()}
               recordingDisabled={busy || sessionActive || !modelReady}
               recordingHint={showModelHint ? "speech recognition is still downloading" : undefined}
             />
@@ -2069,6 +2076,7 @@ function App() {
 
       <SettingsDialog
         open={settingsOpen}
+        page={settingsPage}
         onOpenChange={setSettingsOpen}
         onModelsChanged={handleModelsChanged}
       />

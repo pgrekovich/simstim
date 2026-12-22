@@ -35,8 +35,9 @@ start disabled until you enable them in Settings.
 
 ## Building a plugin
 
-Point your editor, Claude Code or Codex at this document and
-`plugins/simstim-plugin.d.ts`. No build tool, bundler or Rust toolchain is needed.
+Point your editor, Claude Code or Codex at
+[`plugins/AGENTS.md`](../plugins/AGENTS.md), this document and
+[`plugins/simstim-plugin.d.ts`](../plugins/simstim-plugin.d.ts). No build tool, bundler or Rust toolchain is needed.
 
 ### 1. Create `plugin.toml`
 

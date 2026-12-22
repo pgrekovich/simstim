@@ -6,6 +6,9 @@ transcribes them locally into Markdown files. Read
 [development instructions](docs/development.md) before changing the pipeline.
 `CLAUDE.md` is a symlink to this file; edit `AGENTS.md`.
 
+To build a plugin rather than change Simstim, follow
+[plugins/AGENTS.md](plugins/AGENTS.md) instead.
+
 ## Product constraints
 
 - Files are the database. One call is one Markdown file and optional audio

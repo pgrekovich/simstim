@@ -11,6 +11,7 @@ a pull request.
 
 Point Claude Code, Codex or your editor at:
 
+- [plugins/AGENTS.md](AGENTS.md) - short build instructions and sandbox limits for coding agents
 - [docs/plugins.md](../docs/plugins.md) - full manifest, UI slot, permission and hook specification
 - [plugins/simstim-plugin.d.ts](simstim-plugin.d.ts) - TypeScript definitions for `simstim-plugin://sdk/v1.js`
 - [plugins/transcript-glossary/](transcript-glossary/) - reference call-tab and transcript post-processing plugin

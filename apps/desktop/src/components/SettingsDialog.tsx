@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ApiKeysSettings, isApiProvider } from "@/components/ApiKeysSettings";
 import { AiSetup } from "@/components/AiSetup";
+import { PluginsSettings } from "@/components/PluginsSettings";
 import { PromptsSettings } from "@/components/PromptsSettings";
 import { cn } from "@/lib/utils";
 import {
@@ -1199,6 +1200,8 @@ export function SettingsDialog({ open: isOpen, onOpenChange, onModelsChanged }: 
  *
  */}
             <PromptsSettings open={isOpen} />
+
+            <PluginsSettings open={isOpen} />
 
             {/* Storage: the user's own data first (kilobytes of Markdown next
                 to gigabytes of audio is the point), then the models, which

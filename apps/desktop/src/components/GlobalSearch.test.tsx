@@ -275,4 +275,12 @@ describe("GlobalSearch: ask this call (one field, 2026-09-04)", () => {
     await screen.findByRole("option", { name: /ask across all notes/i });
     expect(screen.queryByRole("option", { name: /ask this call/i })).toBeNull();
   });
+
+  it("parses custom speaker names in spoken snippets", () => {
+    expect(parseTranscriptSnippet("[00:02:15] Alex: Let's ship the plugin API")).toEqual({
+      timestamp: "00:02:15",
+      speaker: "Alex",
+      text: "Let's ship the plugin API",
+    });
+  });
 });

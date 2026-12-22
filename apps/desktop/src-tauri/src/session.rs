@@ -115,6 +115,7 @@ fn should_decode_interim(
 pub struct PendingEdits {
     title: Option<String>,
     notes: Option<String>,
+    frontmatter: Vec<(String, Option<String>)>,
 }
 
 impl PendingEdits {
@@ -130,9 +131,15 @@ impl PendingEdits {
         }
     }
 
+    /// Queues custom frontmatter key updates (`Some` sets, `None` removes)
+    /// for the active recording worker to apply on its next save tick.
+    pub fn update_frontmatter(&mut self, entries: Vec<(String, Option<String>)>) {
+        self.frontmatter.extend(entries);
+    }
+
     /// Drains any pending values, leaving `self` empty.
-    fn take(&mut self) -> (Option<String>, Option<String>) {
-        (self.title.take(), self.notes.take())
+    fn take(&mut self) -> PendingEdits {
+        std::mem::take(self)
     }
 }
 
@@ -140,7 +147,7 @@ impl PendingEdits {
 /// from `pending`. Returns whether anything was applied, so the worker loop
 /// knows whether it owes an edits-only save this tick.
 fn apply_pending_edits(pending: &Mutex<PendingEdits>, transcript: &mut Transcript) -> bool {
-    let (title, notes) = pending.lock().take();
+    let PendingEdits { title, notes, frontmatter } = pending.lock().take();
     let mut applied = false;
     if let Some(title) = title {
         transcript.set_title(title);
@@ -152,6 +159,11 @@ fn apply_pending_edits(pending: &Mutex<PendingEdits>, transcript: &mut Transcrip
     if let Some(notes) = notes {
         transcript.set_notes(notes);
         applied = true;
+    }
+    for (key, value) in frontmatter {
+        if transcript.patch_extra_frontmatter(&key, value.as_deref()).is_ok() {
+            applied = true;
+        }
     }
     applied
 }
@@ -194,6 +206,8 @@ pub struct ContinueFrom {
     /// The existing `people:` roster; carried through so recording into a
     /// note doesn't drop who was on the earlier call.
     pub people: Vec<String>,
+    /// Preserved non-core frontmatter entries from the continued file.
+    pub extra_frontmatter: Vec<(String, String)>,
 }
 
 /// Loads `path`'s existing content into a [`ContinueFrom`] seed for
@@ -217,6 +231,7 @@ pub fn load_continue_from(path: &Path) -> anyhow::Result<ContinueFrom> {
         summary_prompt: data.summary_prompt,
         title_by: data.title_by,
         people: data.people,
+        extra_frontmatter: data.extra_frontmatter,
     })
 }
 
@@ -515,6 +530,7 @@ fn run_worker(
             transcript.set_summary_style(seed.summary_style);
             transcript.set_summary_prompt(seed.summary_prompt);
             transcript.set_people(seed.people);
+            transcript.set_extra_frontmatter(seed.extra_frontmatter);
             transcript.set_duration_secs(seed.previous_duration_secs);
             Some((seed.previous_duration_secs, seed.base_offset_secs))
         }
@@ -1045,9 +1061,10 @@ mod tests {
         let mut pending = PendingEdits::default();
         pending.update(Some("Title A".into()), None);
         pending.update(None, Some("Notes B".into()));
-        let (title, notes) = pending.take();
+        let PendingEdits { title, notes, frontmatter } = pending.take();
         assert_eq!(title.as_deref(), Some("Title A"));
         assert_eq!(notes.as_deref(), Some("Notes B"));
+        assert!(frontmatter.is_empty());
     }
 
     #[test]

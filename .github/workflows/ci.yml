@@ -58,3 +58,6 @@ jobs:
       - name: pnpm build
         working-directory: apps/desktop
         run: pnpm build
+
+      - name: Validate plugins catalog
+        run: python3 scripts/checks/validate-plugins.py

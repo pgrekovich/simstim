@@ -69,6 +69,9 @@ record.
   nobody answered, gathered from every call into one Markdown checklist.
 - **Optional AI.** Summaries and questions about your calls through Claude,
   ChatGPT or your own API key.
+- **Sandboxed plugins.** Add custom tabs, side panels, transcript post-processors
+  or webhooks locally in `~/.config/simstim/plugins/` or install community
+  plugins from [`plugins/`](plugins/README.md) ([plugin guide](docs/plugins.md)).
 
 ## The files
 
@@ -189,8 +192,9 @@ on the saved files. [AI setup and example workflows](docs/your-ai.md).
   If that folder is synced, they sync through that service.
 
 Network activity is limited to speech-model downloads, the daily release
-check against GitHub, AI helper setup and version checks, and the AI
-requests you make. [Privacy details](docs/privacy.md).
+check against GitHub, AI helper setup and version checks, the AI requests you
+make, explicit plugin-catalog browsing, and network calls made by plugins you
+enable. [Privacy details](docs/privacy.md).
 
 ## Limitations
 

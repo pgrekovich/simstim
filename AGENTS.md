@@ -11,19 +11,24 @@ transcribes them locally into Markdown files. Read
 - Files are the database. One call is one Markdown file and optional audio
   beside it. Files must remain usable by other tools without an export step.
   Do not make a database, index or cache the source of truth.
-- Audio stays local. Optional cloud AI is text-only through the user's
-  Claude Code or Codex setup, or optional direct API keys. Automatic summaries
-  are an explicit, reversible choice in onboarding.
+- Audio stays local unless the user explicitly grants a plugin `"audio:read"`
+  access. Optional built-in cloud AI is text-only through the user's Claude Code
+  or Codex setup, or optional direct API keys. Automatic summaries are an
+  explicit, reversible choice in onboarding.
 - No Simstim accounts, telemetry, upsell or AI credits. Official helpers
   own subscription login and credentials; do not add an OAuth client.
-  User-supplied OpenAI, Anthropic and OpenRouter API keys are optional and
-  stored only in macOS Keychain, never in settings or call files. Network
-  activity is model downloads, Simstim and official AI helper version checks
-  against their GitHub releases, explicit Simstim updates and official AI
-  helper setup/authentication, and optional AI or connector calls.
+  User-supplied OpenAI, Anthropic and OpenRouter API keys and plugin secrets are
+  optional and stored only in macOS Keychain, never in settings or call files.
+  Network activity is model downloads, Simstim and official AI helper version
+  checks against their GitHub releases, explicit Simstim updates and official AI
+  helper setup/authentication, optional AI or connector calls, explicit Browse
+  fetches of the GitHub plugin catalog, and requests made by user-enabled
+  plugins with declared network permissions.
 - Recording starts only on an explicit user action.
 - Keep user notes separate from generated text. Re-transcription replaces
-  the transcript section; it must preserve notes and metadata.
+  the transcript section; it must preserve notes and metadata, including unknown
+  `extra_frontmatter` keys. Custom speaker labels in `[hh:mm:ss] Speaker: text`
+  lines must remain grouped and seekable.
 - `Open loops.md` is shared with the user and other editors. AI output is
   a delta applied to lines that have not changed; Simstim never rewrites or
   deletes the user's lines there, except moving checked items to Done and

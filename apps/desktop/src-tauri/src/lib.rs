@@ -14,6 +14,8 @@ pub mod models;
 mod launch_at_login;
 pub mod menu_bar;
 pub mod onboarding;
+pub mod plugins;
+pub mod plugins_sdk;
 pub(crate) mod process;
 pub mod prompts;
 pub mod retranscribe;
@@ -202,11 +204,18 @@ impl Default for AppState {
 impl AppState {
     /// The currently-recording session's output path, if any. Used by
     /// `sessions::save_session` to enforce the single-writer rule.
-    fn active_output_path(&self) -> Option<PathBuf> {
+    pub(crate) fn active_output_path(&self) -> Option<PathBuf> {
         self.recording
             .lock()
             .live()
             .map(|r| r.path.clone())
+    }
+
+    pub(crate) fn active_pending_edits(&self) -> Option<Arc<Mutex<PendingEdits>>> {
+        self.recording
+            .lock()
+            .live()
+            .map(|r| r.pending_edits.clone())
     }
 
     /// Whether `path` is currently being finalized (its stop-to-encode
@@ -490,11 +499,13 @@ fn start_recording_blocking(
         path: out.clone(),
         pending_edits,
     })?;
+    let out_str = out.display().to_string();
     app.state::<detect::DetectHandle>()
-        .recording_started(detected_bundle_id, out.display().to_string());
+        .recording_started(detected_bundle_id, out_str.clone());
     app.state::<banner::Banner>().recording_started();
     app.state::<menu_bar::MenuBar>().recording_started();
-    Ok(out.display().to_string())
+    plugins::emit_lifecycle_hook(&app, "on_recording_started", &out_str);
+    Ok(out_str)
 }
 
 /// The worker of the live recording at `path` died (see `Session::died`).
@@ -591,7 +602,7 @@ async fn stop_recording(app: AppHandle) -> Result<String, String> {
         app: app.clone(),
         path,
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    let path = tauri::async_runtime::spawn_blocking(move || {
         // Drop capture before joining the session: this disconnects its
         // channel immediately. The join, final transcript save, and audio
         // encode may still take seconds, but they now run on the runtime's
@@ -605,17 +616,28 @@ async fn stop_recording(app: AppHandle) -> Result<String, String> {
         drop(finalizing_guard);
 
         let path = result.map_err(|error| error.to_string())?;
-        let path = path.display().to_string();
-        let cfg = Config::load();
-        retranscribe::maybe_auto_retranscribe(app.clone(), path.clone(), &cfg);
-        // After maybe_auto_retranscribe: if it just enqueued this path, the
-        // involves() check inside defers the enhance to that job's
-        // completion (the summary should come from the better transcript).
-        enhance::maybe_auto_enhance(app, path.clone());
-        Ok(path)
+        Ok::<String, String>(path.display().to_string())
     })
     .await
-    .map_err(|error| format!("recording finalization task failed: {error}"))?
+    .map_err(|error| format!("recording finalization task failed: {error}"))??;
+
+    plugins::emit_lifecycle_hook(&app, "on_recording_stopped", &path);
+    let cfg = Config::load();
+    retranscribe::maybe_auto_retranscribe(app.clone(), path.clone(), &cfg);
+    // After maybe_auto_retranscribe: if it just enqueued this path, the
+    // involves() check defers on_transcript_ready + auto-enhance to that
+    // job's completion (plugins and summaries should see the better pass).
+    if !app.state::<retranscribe::RetranscribeState>().involves(&path) {
+        let app_bg = app.clone();
+        let path_bg = path.clone();
+        tauri::async_runtime::spawn(async move {
+            plugins::run_transcript_ready_hooks(&app_bg, &path_bg).await;
+            enhance::maybe_auto_enhance(app_bg, path_bg);
+        });
+    } else {
+        enhance::maybe_auto_enhance(app, path.clone());
+    }
+    Ok(path)
 }
 
 #[tauri::command]
@@ -792,6 +814,7 @@ fn position_main_traffic_lights(window: &tauri::WebviewWindow) -> tauri::Result<
 pub fn run() {
     logging::init();
     let builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("simstim-plugin", plugins::handle_uri_scheme)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build());
@@ -799,6 +822,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_nspanel::init());
     builder
         .manage(AppState::default())
+        .manage(plugins::PluginState::default())
         .manage(app_update::AppUpdateState::default())
         .manage(onboarding::OnboardingState::default())
         .manage(DownloadState::default())
@@ -914,7 +938,40 @@ pub fn run() {
             sessions::save_session,
             sessions::create_session,
             sessions::delete_session,
-            retranscribe::retranscribe_session
+            retranscribe::retranscribe_session,
+            plugins::plugins_dir_path,
+            plugins::plugins_list,
+            plugins::plugins_set_enabled,
+            plugins::plugins_set_audio_grant,
+            plugins::plugins_install_local,
+            plugins::plugins_uninstall,
+            plugins::plugins_get_settings,
+            plugins::plugins_save_settings,
+            plugins::plugins_browse_catalog,
+            plugins::plugins_install_catalog,
+            plugins::plugin_hook_complete,
+            plugins::plugin_get_runtime_settings,
+            plugins::plugin_storage_get,
+            plugins::plugin_storage_set,
+            plugins::plugin_storage_delete,
+            plugins::plugin_storage_list_keys,
+            plugins::plugin_secret_get,
+            plugins::plugin_secret_set,
+            plugins::plugin_secret_delete,
+            plugins::plugin_calls_list,
+            plugins::plugin_calls_search,
+            plugins::plugin_calls_read,
+            plugins::plugin_calls_create,
+            plugins::plugin_calls_update,
+            plugins::plugin_calls_get_audio,
+            plugins::plugin_workspace_list,
+            plugins::plugin_workspace_read,
+            plugins::plugin_workspace_write,
+            plugins::plugin_workspace_delete,
+            plugins::plugin_loops_read,
+            plugins::plugin_loops_save,
+            plugins::plugin_http_fetch,
+            plugins::plugin_ai_complete
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

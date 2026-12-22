@@ -20,6 +20,8 @@ import {
 import { CUSTOM_PROMPT_NAME, SummaryPromptDialog } from "@/components/SummaryPromptDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { findTranscriptMatches, TranscriptView } from "@/components/TranscriptView";
+import { PluginFrame } from "@/plugins/PluginFrame";
+import { usePluginHost } from "@/plugins/PluginHost";
 import {
   enhanceSession,
   enhanceSessionWithPrompt,
@@ -171,6 +173,8 @@ export interface TranscriptFindRequest {
 export interface SessionViewHandle {
   flushPendingEdits: () => Promise<void>;
   focusNotes: () => void;
+  seekAudio: (offsetSecs: number) => void;
+  selectTab: (tab: "notes" | "summary" | "transcript") => void;
 }
 
 /**
@@ -263,6 +267,15 @@ export const SessionView = forwardRef<SessionViewHandle, SessionViewProps>(funct
       ? "summary"
       : "notes"
   );
+  const { tabViews, badges: pluginBadges } = usePluginHost();
+  const [mountedPluginTabs, setMountedPluginTabs] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    if (!activeTab.startsWith("plugin:")) return;
+    const key = activeTab.slice("plugin:".length);
+    if (!tabViews.some((v) => v.key === key)) {
+      setActiveTab("notes");
+    }
+  }, [activeTab, tabViews]);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [activeFindIndex, setActiveFindIndex] = useState(0);
@@ -456,6 +469,13 @@ export const SessionView = forwardRef<SessionViewHandle, SessionViewProps>(funct
     focusNotes: () => {
       setActiveTab("notes");
       window.requestAnimationFrame(() => notesInputRef.current?.focus());
+    },
+    seekAudio: (offsetSecs: number) => {
+      playerRef.current?.seek(offsetSecs);
+    },
+    selectTab: (tab: "notes" | "summary" | "transcript") => {
+      setActiveTab(tab);
+      if (tab !== "transcript") closeFind();
     },
   }));
 
@@ -843,6 +863,60 @@ export const SessionView = forwardRef<SessionViewHandle, SessionViewProps>(funct
         {isActive && <span aria-hidden="true" className="recording-tally size-[5px] rounded-full bg-destructive" />}
         Transcript
       </TabsTrigger>
+      {tabViews.slice(0, 2).map((item) => {
+        const badge = pluginBadges[item.key];
+        return (
+          <TabsTrigger
+            key={item.key}
+            className="h-[26px] gap-[6px] rounded-full px-[14px] text-[13.5px] font-normal text-foreground hover:bg-foreground/[0.05] data-[state=active]:bg-foreground/[0.1] data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-foreground/[0.16]"
+            value={`plugin:${item.key}`}
+          >
+            <span className="max-w-[120px] truncate">{item.view.title}</span>
+            {badge !== null && badge !== undefined && badge !== "" && (
+              <span className="text-[11px] tabular-nums text-muted-foreground">{badge}</span>
+            )}
+          </TabsTrigger>
+        );
+      })}
+      {tabViews.length > 2 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="More call tabs"
+              className={cn(
+                "inline-flex h-[26px] items-center gap-1 rounded-full px-[12px] text-[13px] text-foreground hover:bg-foreground/[0.05]",
+                tabViews.slice(2).some((v) => activeTab === `plugin:${v.key}`) &&
+                  "bg-foreground/[0.1] font-medium dark:bg-foreground/[0.16]",
+              )}
+            >
+              <span className="max-w-[110px] truncate">
+                {tabViews.slice(2).find((v) => activeTab === `plugin:${v.key}`)?.view.title ?? "More"}
+              </span>
+              <ChevronDown className="size-3" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {tabViews.slice(2).map((item) => (
+              <DropdownMenuItem
+                key={item.key}
+                onSelect={() => {
+                  setMountedPluginTabs((prev) => {
+                    if (prev.has(item.key)) return prev;
+                    const next = new Set(prev);
+                    next.add(item.key);
+                    return next;
+                  });
+                  setActiveTab(`plugin:${item.key}`);
+                  closeFind();
+                }}
+              >
+                {item.view.title}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </TabsList>
   );
 
@@ -855,6 +929,15 @@ export const SessionView = forwardRef<SessionViewHandle, SessionViewProps>(funct
       <Tabs
         value={activeTab}
         onValueChange={(value) => {
+          if (value.startsWith("plugin:")) {
+            const key = value.slice("plugin:".length);
+            setMountedPluginTabs((prev) => {
+              if (prev.has(key)) return prev;
+              const next = new Set(prev);
+              next.add(key);
+              return next;
+            });
+          }
           setActiveTab(value);
           if (value !== "transcript") closeFind();
         }}
@@ -1065,6 +1148,25 @@ export const SessionView = forwardRef<SessionViewHandle, SessionViewProps>(funct
             />
           )}
         </TabsContent>
+
+        {tabViews.map((item) =>
+          mountedPluginTabs.has(item.key) || activeTab === `plugin:${item.key}` ? (
+            <TabsContent
+              key={item.key}
+              value={`plugin:${item.key}`}
+              forceMount
+              className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+            >
+              <PluginFrame
+                pluginId={item.pluginId}
+                entry={item.entry}
+                slot="session.tab"
+                viewId={item.view.id}
+                title={item.view.title}
+              />
+            </TabsContent>
+          ) : null,
+        )}
       </Tabs>
     </div>
   );

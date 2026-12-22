@@ -135,6 +135,12 @@ pub struct Config {
     /// Keep `Open loops.md` current after each automatic summary. Follows
     /// `auto_enhance`: without automatic summaries nothing runs on its own.
     pub track_open_loops: bool,
+    /// Ordered list of enabled plugin IDs (`~/.config/simstim/plugins/<id>`).
+    #[serde(default)]
+    pub enabled_plugins: Vec<String>,
+    /// Plugin IDs explicitly authorized by the user to read saved call audio.
+    #[serde(default)]
+    pub plugin_audio_grants: Vec<String>,
 }
 
 impl Default for Config {
@@ -161,6 +167,8 @@ impl Default for Config {
             detect_calls: default_detect_calls(),
             auto_stop_after_call: default_auto_stop_after_call(),
             track_open_loops: true,
+            enabled_plugins: Vec::new(),
+            plugin_audio_grants: Vec::new(),
         }
     }
 }
@@ -392,6 +400,24 @@ pub fn config_path() -> PathBuf {
     )
 }
 
+/// Directory containing installed plugin packages (`~/.config/simstim/plugins`).
+pub fn plugins_dir() -> PathBuf {
+    config_path()
+        .parent()
+        .expect("config_path has parent")
+        .join("plugins")
+}
+
+/// Directory storing a plugin's non-secret settings and KV storage
+/// (`~/.config/simstim/plugin-data/<plugin_id>`).
+pub fn plugin_data_dir(plugin_id: &str) -> PathBuf {
+    config_path()
+        .parent()
+        .expect("config_path has parent")
+        .join("plugin-data")
+        .join(plugin_id)
+}
+
 fn config_path_from(home: &Path, xdg_config_home: Option<&OsStr>) -> PathBuf {
     let root = xdg_config_home
         .filter(|value| !value.is_empty())
@@ -456,6 +482,8 @@ impl Config {
         if config.enhance_provider == "local" {
             config.enhance_provider = default_enhance_provider();
         }
+        config.enabled_plugins = dedup_clean_ids(config.enabled_plugins);
+        config.plugin_audio_grants = dedup_clean_ids(config.plugin_audio_grants);
         config
     }
 
@@ -502,6 +530,20 @@ fn expand_home(path: &Path, home: &Path) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
+fn dedup_clean_ids(ids: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(ids.len());
+    for raw in ids {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !out.iter().any(|existing: &String| existing == trimmed) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,6 +579,8 @@ mod tests {
             detect_calls: false,
             auto_stop_after_call: true,
             track_open_loops: false,
+            enabled_plugins: vec!["transcript-glossary".to_string()],
+            plugin_audio_grants: vec!["diarize-pro".to_string()],
         };
         cfg.save_to(&path).unwrap();
         let loaded = Config::load_from(&path);

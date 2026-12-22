@@ -25,6 +25,8 @@ enhance_use_calendar = true
 detect_calls = true
 auto_stop_after_call = false
 track_open_loops = true # runs only while auto_enhance is on
+enabled_plugins = []
+plugin_audio_grants = []
 
 [enhance_models]
 # Leave empty to use the CLI's default model.
@@ -147,3 +149,12 @@ style: the prompt applies to that note only and is kept in its
 write to the note. `connectors = true` enables supported read operations through Claude
 Code, with a slower start; leave it off for ordinary note questions.
 See [your AI](your-ai.md).
+
+## Plugins
+
+Installed plugins live in `~/.config/simstim/plugins/<id>/` with per-plugin
+settings and storage in `~/.config/simstim/plugin-data/<id>/` and secret
+settings in macOS Keychain under `simstim.plugin.<id>`. `enabled_plugins`
+controls which installed plugins are active and the order in which lifecycle
+hooks run; `plugin_audio_grants` records explicit user approvals for plugins
+requesting `"audio:read"`. See [plugins](plugins.md).

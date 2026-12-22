@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "plugins": [
+    {
+      "id": "transcript-glossary",
+      "name": "Transcript Glossary",
+      "version": "0.1.0",
+      "description": "Keep a list of names, acronyms and speaker labels, preview matches on any call, and optionally fix transcripts automatically after Whisper finishes.",
+      "author": "Simstim Contributors",
+      "homepage": "https://github.com/pgrekovich/simstim/tree/main/plugins/transcript-glossary",
+      "min_simstim_version": "0.1.0",
+      "permissions": [
+        "calls:read",
+        "calls:write"
+      ],
+      "hooks": [
+        "on_transcript_ready"
+      ],
+      "views": [
+        {
+          "id": "glossary-tab",
+          "slot": "session.tab",
+          "title": "Glossary",
+          "icon": "book-open"
+        }
+      ],
+      "actions": [
+        {
+          "id": "apply-glossary",
+          "slot": "session.action",
+          "title": "Apply glossary replacements",
+          "allow_while_recording": false
+        }
+      ],
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "ffb5abd0e11205492e5a72432a73d48e4eb1c59e8e296666ec52c8ab58654993",
+          "bytes": 706
+        },
+        {
+          "path": "index.html",
+          "sha256": "5c4f8803da5572099f2d86a464b89eac1734a9153715a87b3425a0e2200485bb",
+          "bytes": 2476
+        },
+        {
+          "path": "main.js",
+          "sha256": "d18472fb06f9ced9ef4823c442744014f454492ad52e2073cdf0b30e9587733e",
+          "bytes": 5917
+        },
+        {
+          "path": "plugin.toml",
+          "sha256": "dfa65ff0ab49c69172c84b7fd1acf08d9867d2718f1f6e66c99e6f1f2d6b3989",
+          "bytes": 955
+        }
+      ]
+    },
+    {
+      "id": "webhook-export",
+      "name": "Webhook Export",
+      "version": "0.1.0",
+      "description": "Send a call's notes, summary and transcript as JSON to any HTTPS or localhost webhook manually or after summaries finish.",
+      "author": "Simstim Contributors",
+      "homepage": "https://github.com/pgrekovich/simstim/tree/main/plugins/webhook-export",
+      "min_simstim_version": "0.1.0",
+      "permissions": [
+        "calls:read",
+        "calls:write",
+        "secrets",
+        "network"
+      ],
+      "hooks": [
+        "on_summary_ready"
+      ],
+      "views": [],
+      "actions": [
+        {
+          "id": "send-webhook",
+          "slot": "session.action",
+          "title": "Send call to webhook",
+          "allow_while_recording": false
+        }
+      ],
+      "files": [
+        {
+          "path": "README.md",
+          "sha256": "dca0037b906806f047cc5b98669b2e4138cb954b7005f1baea027773bbc9b30f",
+          "bytes": 531
+        },
+        {
+          "path": "index.html",
+          "sha256": "37d554a19295447e94f8ab12b60cf7e7611a67bea5bb036201b2cb0b16fa6a13",
+          "bytes": 194
+        },
+        {
+          "path": "main.js",
+          "sha256": "36faf1bc5b1835a450decb766485f81fa4521b237d1612cad11a8e2f01a6d9ea",
+          "bytes": 1737
+        },
+        {
+          "path": "plugin.toml",
+          "sha256": "9bc06e40ccb52f6e952cdbb845b02af9822bf7329698bea6a8c75e5bef607d28",
+          "bytes": 1124
+        }
+      ]
+    }
+  ]
+}

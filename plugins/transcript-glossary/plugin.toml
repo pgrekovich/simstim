@@ -1,0 +1,37 @@
+schema_version = 1
+id = "transcript-glossary"
+name = "Transcript Glossary"
+version = "0.1.0"
+description = "Keep a list of names, acronyms and speaker labels, preview matches on any call, and optionally fix transcripts automatically after Whisper finishes."
+author = "Simstim Contributors"
+homepage = "https://github.com/pgrekovich/simstim/tree/main/plugins/transcript-glossary"
+min_simstim_version = "0.1.0"
+entry = "index.html"
+
+permissions = [
+  "calls:read",
+  "calls:write",
+]
+
+hooks = [
+  "on_transcript_ready",
+]
+
+[[views]]
+id = "glossary-tab"
+slot = "session.tab"
+title = "Glossary"
+icon = "book-open"
+
+[[actions]]
+id = "apply-glossary"
+slot = "session.action"
+title = "Apply glossary replacements"
+allow_while_recording = false
+
+[[settings]]
+key = "auto_apply"
+type = "boolean"
+label = "Apply glossary automatically after each call"
+description = "Runs before automatic summaries so fixed names and terms carry into the summary."
+default = false

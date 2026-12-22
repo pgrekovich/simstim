@@ -20,6 +20,7 @@ The supported target is macOS 14.2+ on Apple Silicon.
 | `apps/desktop/src-tauri/src/api.rs` | Direct text APIs, Keychain credentials and restricted Markdown reads |
 | `apps/desktop/src-tauri/src/ai_setup.rs` | Official helper installation and provider-owned login |
 | `apps/desktop/src-tauri/src/app_update.rs` | Daily release check and explicit, signature-verified in-app update |
+| `apps/desktop/src-tauri/src/plugins.rs` | Sandboxed plugin runtime, `simstim-plugin://` protocol, permissions, secrets and lifecycle hooks |
 | `apps/desktop/src-tauri/src/logging.rs` | Daily-rotated diagnostics under `~/Library/Logs/Simstim`, never note text or audio |
 | `apps/desktop/src` | React UI and typed IPC wrappers |
 
@@ -182,5 +183,23 @@ the daily cache for a fresh metadata check. Unknown checks remain distinct
 from current versions. Updates start only from an explicit banner or Settings
 action and use the same verified installation path.
 
-See [AI setup](your-ai.md), [configuration](configuration.md) and
-[privacy](privacy.md) for user-facing behavior.
+See [AI setup](your-ai.md), [configuration](configuration.md),
+[plugins](plugins.md) and [privacy](privacy.md) for user-facing behavior.
+
+## Plugins
+
+Optional plugins live in `~/.config/simstim/plugins/<id>/` (installed locally or
+from `plugins/` in the repository after SHA-256 verification). Each enabled
+plugin runs in an isolated `<iframe sandbox="allow-scripts">` loaded over the
+custom `simstim-plugin://` URI scheme, without access to `window.__TAURI_INTERNALS__`
+or parent DOM state. All host operations go through permission-checked Rust
+commands.
+
+Non-core `key: value` lines in call frontmatter round-trip through
+`Transcript::extra_frontmatter`, and `[hh:mm:ss] Speaker: text` lines accept
+custom speaker labels so speaker-renaming and glossary plugins keep audio seek
+alignment. `on_transcript_ready` hooks execute after Whisper's accurate pass
+(while `ProcessingLease` is still held and before optional audio deletion) and
+before `maybe_auto_enhance`. Reading saved call audio requires both
+`"audio:read"` in `plugin.toml` and an explicit user grant in
+`config.toml` (`plugin_audio_grants`).

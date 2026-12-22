@@ -6,5 +6,7 @@
   <string>Simstim transcribes your calls locally. It needs the microphone to hear you.</string>
   <key>NSAudioCaptureUsageDescription</key>
   <string>Simstim transcribes your calls locally. It needs system audio to hear the other side.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Simstim connects to local network services configured in Settings or enabled plugins.</string>
 </dict>
 </plist>

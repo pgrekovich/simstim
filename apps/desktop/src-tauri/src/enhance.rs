@@ -1430,6 +1430,7 @@ fn enhance_path_inner<R: tauri::Runtime>(
         // On its own blocking task: the summary is saved, and an open loops
         // failure never changes its result.
         crate::loops::after_summary(app.clone(), md_path, loops_snapshot, loop_lines);
+        crate::plugins::emit_lifecycle_hook(app, "on_summary_ready", path);
         Ok(summary)
     })();
     // Release the slot BEFORE the wrapper announces the terminal phase, so

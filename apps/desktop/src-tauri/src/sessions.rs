@@ -50,6 +50,8 @@ pub struct SessionDataOut {
     /// The `people:` frontmatter list -- who was on the call, from the
     /// calendar event the enhance lookup matched. Empty without one.
     pub people: Vec<String>,
+    /// Preserved non-core frontmatter entries (`key: value`).
+    pub frontmatter: std::collections::BTreeMap<String, String>,
 }
 
 /// Scans `dir` for `.md` files and parses each one's frontmatter. Files that
@@ -119,6 +121,12 @@ static META_CACHE: Mutex<Option<MetaCache>> = Mutex::new(None);
 type FileStamp = (SystemTime, u64);
 type MetaCache = HashMap<PathBuf, (FileStamp, SessionMeta)>;
 
+pub(crate) fn invalidate_meta_cache(path: &Path) {
+    if let Some(cache) = META_CACHE.lock().as_mut() {
+        cache.remove(path);
+    }
+}
+
 fn parse_rfc3339(date: &str) -> Option<DateTime<FixedOffset>> {
     DateTime::parse_from_rfc3339(date).ok()
 }
@@ -186,6 +194,7 @@ pub fn read_session_at(path: &Path, finalizing: Option<&Path>) -> Result<Session
         summary_style: data.summary_style,
         summary_prompt: data.summary_prompt,
         people: data.people,
+        frontmatter: data.extra_frontmatter.into_iter().collect(),
     })
 }
 
@@ -274,6 +283,7 @@ fn rewrite_session(path: &Path, title: &str, notes: &str) -> Result<()> {
         transcript.set_summary_style(existing.summary_style.clone());
         transcript.set_summary_prompt(existing.summary_prompt.clone());
         transcript.set_people(existing.people.clone());
+        transcript.set_extra_frontmatter(existing.extra_frontmatter.clone());
         transcript.set_raw_transcript(existing.transcript.clone());
         transcript.save(path)
     })
@@ -327,6 +337,7 @@ pub fn rewrite_transcript_at(path: &Path, new_transcript: &str, asr_id: &str) ->
         transcript.set_summary_style(existing.summary_style.clone());
         transcript.set_summary_prompt(existing.summary_prompt.clone());
         transcript.set_people(existing.people.clone());
+        transcript.set_extra_frontmatter(existing.extra_frontmatter.clone());
         transcript.set_asr(asr_id);
         transcript.set_raw_transcript(final_transcript);
         transcript.save(path)
@@ -430,6 +441,7 @@ pub(crate) fn update_summary_at(
         transcript.set_summary_style(existing.summary_style.clone());
         transcript.set_summary_prompt(existing.summary_prompt.clone());
         transcript.set_people(existing.people.clone());
+        transcript.set_extra_frontmatter(existing.extra_frontmatter.clone());
         transcript.set_raw_transcript(existing.transcript.clone());
         transcript.save(path)?;
         Ok(true)
@@ -477,6 +489,7 @@ pub fn set_summary_at(
             Some(fresh) => fresh.to_vec(),
             None => existing.people.clone(),
         });
+        transcript.set_extra_frontmatter(existing.extra_frontmatter.clone());
         transcript.set_raw_transcript(existing.transcript.clone());
         transcript.save(path)
     })

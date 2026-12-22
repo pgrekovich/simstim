@@ -1,21 +1,26 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 
-/** Matches the `[hh:mm:ss] Who: text` format `session::format_line` emits. */
-const LINE_PATTERN = /^\[(\d{2}:\d{2}:\d{2})]\s+(Me|Them):\s?(.*)$/;
+/**
+ * Matches the `[hh:mm:ss] Who: text` format `session::format_line` emits, as
+ * well as speaker names written by plugins or hand edits (e.g. `Alex`).
+ */
+const LINE_PATTERN = /^\[(\d{2}:\d{2}:\d{2})]\s+([^:\[\]\r\n]{1,48}):\s?(.*)$/;
 
 interface ParsedLine {
   raw: string;
   timestamp?: string;
-  speaker?: "Me" | "Them";
+  speaker?: string;
   text?: string;
 }
 
 function parseLine(raw: string): ParsedLine {
   const match = LINE_PATTERN.exec(raw);
   if (!match) return { raw };
-  const [, timestamp, speaker, text] = match;
-  return { raw, timestamp, speaker: speaker as "Me" | "Them", text };
+  const [, timestamp, rawSpeaker, text] = match;
+  const speaker = rawSpeaker.trim();
+  if (!speaker) return { raw };
+  return { raw, timestamp, speaker, text };
 }
 
 export interface TranscriptMatch {
@@ -92,7 +97,7 @@ interface TurnItem {
 
 type Block =
   | { kind: "raw"; index: number; raw: string }
-  | { kind: "turn"; speaker: "Me" | "Them"; items: TurnItem[] };
+  | { kind: "turn"; speaker: string; items: TurnItem[] };
 
 /**
  * Group consecutive chunks from one speaker for display. Keep each chunk's
@@ -185,7 +190,7 @@ function TurnRow({
   draft = false,
   children,
 }: {
-  speaker: "Me" | "Them";
+  speaker: string;
   draft?: boolean;
   children: ReactNode;
 }) {
@@ -193,13 +198,14 @@ function TurnRow({
     // Align labels and transcript text by baseline so different font sizes remain
     // aligned. content-visibility lets the browser skip layout and paint of
     // turns far off screen: a two-hour call is thousands of chunks.
-    <div className="grid grid-cols-[44px_minmax(0,1fr)] items-baseline gap-x-3 [contain-intrinsic-size:auto_48px] [content-visibility:auto]">
-      <div className="text-right">
+    <div className="grid grid-cols-[minmax(44px,auto)_minmax(0,1fr)] items-baseline gap-x-3 [contain-intrinsic-size:auto_48px] [content-visibility:auto]">
+      <div className="max-w-[112px] text-right">
         <span
+          title={speaker.length > 8 ? speaker : undefined}
           className={
-            speaker === "Them"
-              ? "text-[11.5px] font-semibold leading-[1.4] text-[var(--voice-remote-foreground)]"
-              : "text-[11.5px] font-semibold leading-[1.4] text-foreground"
+            speaker !== "Me"
+              ? "block truncate text-[11.5px] font-semibold leading-[1.4] text-[var(--voice-remote-foreground)]"
+              : "block truncate text-[11.5px] font-semibold leading-[1.4] text-foreground"
           }
         >
           {speaker}

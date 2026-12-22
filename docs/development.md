@@ -1,7 +1,7 @@
 # Development
 
 Requires Apple Silicon macOS 14.2+, Xcode Command Line Tools, a stable Rust
-toolchain, Node 26 LTS and pnpm 12.16.1. CI uses Node 26; Node 22.16+
+toolchain, Node 26 LTS and pnpm 12.29.0. CI uses Node 26; Node 22.16+
 and Node 24 LTS are also supported. The frontend package pins pnpm through
 `packageManager`. Install dependencies:
 

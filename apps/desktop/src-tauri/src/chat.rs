@@ -535,11 +535,11 @@ fn build_command(
                         "--allowedTools",
                         "Read,Grep,Glob",
                         "--strict-mcp-config",
-                        // No user or project settings and no hooks: a plain
-                        // question runs the CLI exactly as configured here.
-                        "--setting-sources",
-                        "",
                     ]);
+                    // The user's own settings and ~/.claude/CLAUDE.md apply
+                    // on purpose: the answer comes from their agent as they
+                    // configured it. `--tools` above still bounds what it
+                    // can touch, whatever those settings allow.
                 }
                 // A connector question: the user's MCP servers are in, the
                 // built-in writing tools are denied by name.
@@ -1405,6 +1405,10 @@ mod tests {
                 args.iter().any(|a| a == "--strict-mcp-config"),
                 "an ordinary ask must not connect every MCP server first"
             );
+            assert!(
+                !args.iter().any(|a| a == "--setting-sources" || a == "--bare"),
+                "an ordinary ask keeps the user's settings and CLAUDE.md: {args:?}"
+            );
             assert!(args.windows(2).any(|w| w[0] == "--add-dir" && w[1] == "/tmp/notes"));
             assert!(args.windows(2).any(|w| w[0] == "--model" && w[1] == "opus"));
             assert_eq!(
@@ -1435,7 +1439,10 @@ mod tests {
             assert!(!args.iter().any(|a| a == "--strict-mcp-config"));
             assert!(args.windows(2).any(|w| w[0] == "--allowedTools"
                 && w[1] == "Read,Grep,Glob,mcp__claude_ai_Atlassian__searchJiraIssuesUsingJql"));
-            assert!(args.windows(2).any(|w| w[0] == "--setting-sources" && w[1].is_empty()));
+            assert!(
+                !args.iter().any(|a| a == "--setting-sources" || a == "--bare"),
+                "a connector question keeps the user's settings and CLAUDE.md: {args:?}"
+            );
             assert!(args.windows(2).any(|w| w[0] == "--permission-mode" && w[1] == "dontAsk"));
             // Everything that writes, runs or browses stays denied by name.
             let denied = args

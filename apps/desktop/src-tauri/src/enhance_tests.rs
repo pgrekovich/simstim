@@ -540,6 +540,57 @@ fn enhance_manual_e2e_real_provider() {
     assert!(!summary.is_empty());
 }
 
+
+mod summary_language {
+    use super::*;
+
+    const ENGLISH_CALL: &str = "## Transcript\n\n\
+        [00:00:02] Me: Where are we with the onboarding redesign?\n\
+        [00:00:09] Them: We shipped the new welcome screen on Tuesday and activation went up.\n\
+        [00:00:21] Me: Any blockers before the Friday release?\n\
+        [00:00:24] Them: The billing step still breaks on Safari, Priya is on it.";
+
+    /// An English call from a user whose title, calendar and everything
+    /// else around the call are Russian still gets the English prompt: only
+    /// the notes and the transcript decide the output language.
+    #[test]
+    fn an_english_call_gets_the_english_prompt_whatever_the_title_language() {
+        let p = build_prompt("Созвон по онбордингу", "", ENGLISH_CALL, true, true, None);
+        assert!(!uses_cyrillic_output("", ENGLISH_CALL));
+        let without_title = p.replace("Созвон по онбордингу", "");
+        assert!(
+            !without_title.chars().any(|c| matches!(c as u32, 0x0400..=0x052f)),
+            "an English call must get no Russian instructions: {p}"
+        );
+        assert!(p.contains("Write exclusively in that language"));
+    }
+
+    /// Summaries run through the user's own agent as they configured it:
+    /// their Claude Code settings and ~/.claude/CLAUDE.md apply, including
+    /// a response `language`, so the summary run never drops setting sources.
+    #[test]
+    fn the_claude_summary_run_keeps_the_users_settings_and_memory() {
+        let cmd = summary_command(Path::new("/bin/claude"), "claude", Some("sonnet"), Path::new("/tmp/out"))
+            .unwrap();
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(!args.iter().any(|a| a == "--setting-sources" || a == "--bare"), "{args:?}");
+        assert!(args.windows(2).any(|w| w[0] == "--model" && w[1] == "sonnet"), "{args:?}");
+        assert!(args.windows(2).any(|w| w[0] == "--tools" && w[1].is_empty()), "{args:?}");
+    }
+
+    #[test]
+    fn the_codex_summary_run_writes_its_reply_to_the_given_file() {
+        let cmd = summary_command(Path::new("/bin/codex"), "codex", None, Path::new("/tmp/out")).unwrap();
+        let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(args, ["exec", "--skip-git-repo-check", "-s", "read-only", "-o", "/tmp/out", "-"]);
+    }
+
+    #[test]
+    fn an_unknown_provider_is_an_error() {
+        assert!(summary_command(Path::new("/bin/x"), "gemini", None, Path::new("/tmp/out")).is_err());
+    }
+}
+
 mod recipe {
     use super::*;
     use crate::prompts::{Prompts, SummaryStyle};

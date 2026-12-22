@@ -328,7 +328,7 @@ fn lookup_calendar_event(
     let output = run_cli_capture(
         claude,
         &["-p", "--output-format", "text", "--allowedTools", allowed_tools,
-          "--setting-sources", "", "--permission-mode", "dontAsk",
+          "--permission-mode", "dontAsk",
           "--disallowedTools", crate::chat::CONNECTOR_DENIED_TOOLS],
         &prompt,
         CALENDAR_LOOKUP_TIMEOUT,
@@ -938,11 +938,15 @@ pub(crate) fn mcp_allowed_tools(servers: &[String]) -> String {
     }).collect::<Vec<_>>().join(",")
 }
 
-/// Ignore inherited blanket approvals, then deny any operation outside the
-/// exact allowlist. Credentials and MCP registrations belong to the CLI;
-/// simstim never reads them. There is no interactive approval surface here.
+/// Deny any operation that is neither in simstim's read-only allowlist nor
+/// approved in the user's own Claude Code settings. Those settings and
+/// ~/.claude/CLAUDE.md load on purpose: the user's agent runs as they
+/// configured it, so a tool they pre-approved, writes included, runs here
+/// too; simstim itself never allowlists more than reads. Credentials and
+/// MCP registrations belong to the CLI; simstim never reads them. There is
+/// no interactive approval surface here.
 pub(crate) fn restrict_connector_permissions(cmd: &mut Command) {
-    cmd.args(["--setting-sources", "", "--permission-mode", "dontAsk"]);
+    cmd.args(["--permission-mode", "dontAsk"]);
 }
 
 /// The CLI exposes a server's tools as `mcp__<normalized name>__<tool>`,
@@ -978,6 +982,41 @@ pub(crate) fn run_configured(prompt: &str) -> Result<String, String> {
     run_provider(spec, model.as_deref(), prompt)
 }
 
+/// The helper command for a text-only summary run, without its cwd.
+fn summary_command(
+    binary: &Path,
+    provider: &str,
+    model: Option<&str>,
+    codex_out: &Path,
+) -> Result<Command, String> {
+    let mut cmd = Command::new(binary);
+    match provider {
+        "claude" => {
+            // Summaries need no tools. Strict MCP configuration avoids connecting
+            // unrelated servers and adding their schemas to each request. Calendar
+            // lookup uses a separate connector run.
+            //
+            // The user's own Claude Code settings and ~/.claude/CLAUDE.md
+            // apply on purpose: summarizing through the user's local agent
+            // means honoring how they configured it, including a `language`
+            // preference, which outranks the prompt's language rule.
+            cmd.args(["-p", "--output-format", "text", "--strict-mcp-config", "--tools", ""]);
+            if let Some(m) = model {
+                cmd.args(["--model", m]);
+            }
+        }
+        "codex" => {
+            cmd.args(["exec", "--skip-git-repo-check", "-s", "read-only"]);
+            if let Some(m) = model {
+                cmd.args(["-m", m]);
+            }
+            cmd.arg("-o").arg(codex_out).arg("-");
+        }
+        other => return Err(format!("unknown enhance provider: {other}")),
+    }
+    Ok(cmd)
+}
+
 /// Runs `spec`'s CLI over `prompt` (with `model` overriding the CLI's
 /// default when set) and returns the generated text. Blocking -- callers
 /// run it inside `spawn_blocking`; killed at [`ENHANCE_TIMEOUT`]. Tools are
@@ -1004,27 +1043,8 @@ fn run_provider(spec: &ProviderSpec, model: Option<&str>, prompt: &str) -> Resul
     // read whatever project context (CLAUDE.md, git history) the cwd holds.
     let workdir = tempfile::tempdir().map_err(|e| e.to_string())?;
 
-    let mut cmd = Command::new(&binary);
     let codex_out = workdir.path().join("last-message.txt");
-    match spec.id {
-        "claude" => {
-            // Summaries need no tools. Strict MCP configuration avoids connecting
-            // unrelated servers and adding their schemas to each request. Calendar
-            // lookup uses a separate connector run.
-            cmd.args(["-p", "--output-format", "text", "--strict-mcp-config", "--tools", ""]);
-            if let Some(m) = model {
-                cmd.args(["--model", m]);
-            }
-        }
-        "codex" => {
-            cmd.args(["exec", "--skip-git-repo-check", "-s", "read-only"]);
-            if let Some(m) = model {
-                cmd.args(["-m", m]);
-            }
-            cmd.arg("-o").arg(&codex_out).arg("-");
-        }
-        other => return Err(format!("unknown enhance provider: {other}")),
-    }
+    let mut cmd = summary_command(&binary, spec.id, model, &codex_out)?;
     cmd.current_dir(workdir.path());
     // A hung provider must not hold the enhance slot forever: killed, with
     // its process group, at the deadline.

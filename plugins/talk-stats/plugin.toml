@@ -2,7 +2,7 @@ schema_version = 1
 id = "talk-stats"
 name = "Talk Stats"
 version = "0.1.0"
-description = "See who talked how much, the longest monologues and every question asked, and jump from any of them to the transcript."
+description = "See who talked how much, every question asked and, from the recording, pace, intonation and interruptions. Everything stays on your Mac."
 author = "Simstim Contributors"
 homepage = "https://github.com/pgrekovich/simstim/tree/main/plugins/talk-stats"
 min_simstim_version = "0.1.0"
@@ -10,6 +10,7 @@ entry = "index.html"
 
 permissions = [
   "calls:read",
+  "audio:read",
 ]
 
 [[views]]

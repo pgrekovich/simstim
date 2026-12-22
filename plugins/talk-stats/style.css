@@ -189,6 +189,82 @@ li + li {
   color: var(--muted-foreground);
 }
 
+.voice {
+  width: 100%;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.voice th,
+.voice td {
+  padding: 8px 2px 8px 12px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.voice th:first-child {
+  width: 100%;
+  max-width: 0;
+  padding-left: 2px;
+  text-align: left;
+}
+
+.voice thead th {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.voice tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+/* Four measurements and a name do not fit a narrow pane side by side. */
+@media (max-width: 480px) {
+  .voice thead {
+    display: none;
+  }
+
+  .voice tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    padding: 8px 2px;
+  }
+
+  .voice th:first-child {
+    max-width: none;
+    padding: 0;
+  }
+
+  .voice td {
+    padding: 2px 0 0;
+    color: var(--muted-foreground);
+    font-size: 12px;
+  }
+
+  .voice td:nth-child(4)::before {
+    content: "replies in ";
+  }
+
+  .voice td:nth-child(5)::before {
+    content: "cuts in ";
+  }
+}
+
+.offer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.offer .sp-btn {
+  flex: none;
+}
+
 .empty {
   margin: 0;
   color: var(--muted-foreground);

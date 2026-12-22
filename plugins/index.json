@@ -65,12 +65,13 @@
       "id": "talk-stats",
       "name": "Talk Stats",
       "version": "0.1.0",
-      "description": "See who talked how much, the longest monologues and every question asked, and jump from any of them to the transcript.",
+      "description": "See who talked how much, every question asked and, from the recording, pace, intonation and interruptions. Everything stays on your Mac.",
       "author": "Simstim Contributors",
       "homepage": "https://github.com/pgrekovich/simstim/tree/main/plugins/talk-stats",
       "min_simstim_version": "0.1.0",
       "permissions": [
-        "calls:read"
+        "calls:read",
+        "audio:read"
       ],
       "hooks": [],
       "views": [
@@ -85,8 +86,8 @@
       "files": [
         {
           "path": "README.md",
-          "sha256": "522b689bade49aef8fce15f7e943be6cf5a614e80ae623df2337f40beb8bdcc2",
-          "bytes": 900
+          "sha256": "8d44bd3e675f6507bf806a7694dbc84596e208fd67954780e382e1d57d4c3a06",
+          "bytes": 1862
         },
         {
           "path": "index.html",
@@ -95,23 +96,28 @@
         },
         {
           "path": "main.js",
-          "sha256": "1ad15a9db0c27c13ead01f147202ccd66fa413e0b165f7e74d5577bc0b8db414",
-          "bytes": 5873
+          "sha256": "3d0c63ecfccb845699441c1b7bed1632e127f5426050ae07dae989c108072824",
+          "bytes": 11956
         },
         {
           "path": "plugin.toml",
-          "sha256": "55a23b8f066083720710e38adee9f26c62ecc8cd83932ccd4806411b873c4b17",
-          "bytes": 492
+          "sha256": "8dfa3a6d324271af2ffd76acdf4315f3d50b13bf49770f5f63ce5ceee9192281",
+          "bytes": 526
         },
         {
           "path": "stats.js",
-          "sha256": "37773b073140ea48f636a4e2a6cfe56d642b77dcfea15604e9a6cec78248dfe8",
-          "bytes": 5486
+          "sha256": "285e51b2f645b58cbb68a875743ecdf620ec36fee63cf139bbec661a88587150",
+          "bytes": 5691
         },
         {
           "path": "style.css",
-          "sha256": "36a8631035d634b8073dadaa40ea1ae67f38dc179794f18189b9bb5308b4a971",
-          "bytes": 3046
+          "sha256": "b40d8eba7be640375673f138d2b961b270db76e50e9f2931975eaabc3b17aefb",
+          "bytes": 4248
+        },
+        {
+          "path": "voice.js",
+          "sha256": "69f4dab047b8906e95f020b58cf567073f5285a03ca6c872715f591ab136f80f",
+          "bytes": 14640
         }
       ]
     },

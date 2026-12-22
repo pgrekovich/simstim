@@ -89,11 +89,12 @@ function longestMonologues(lines) {
   return best;
 }
 
-export function computeStats(transcript) {
+/** `measured` holds each line's seconds of speech from the recording, 0 where it has none. */
+export function computeStats(transcript, measured = null) {
   const lines = parseLines(transcript).filter((line) => /[\p{L}\p{N}]/u.test(line.text));
   lines.forEach((line, index) => {
     line.words = countWords(line.text);
-    line.seconds = estimateSeconds(line, lines[index + 1]);
+    line.seconds = measured?.[index] || estimateSeconds(line, lines[index + 1]);
   });
 
   const bySpeaker = new Map();
@@ -119,6 +120,7 @@ export function computeStats(transcript) {
     })),
     lines,
     questions,
+    estimated: !measured || lines.some((_, index) => !measured[index]),
     talkSeconds: speakers.reduce((sum, speaker) => sum + speaker.seconds, 0),
     endSeconds: lines.reduce((end, line) => Math.max(end, line.start + line.seconds), 0),
   };
